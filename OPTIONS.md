@@ -13,28 +13,37 @@ build-it-ourselves path in detail.
 - **Not changing:** inbound forwarding into Gmail, IMAP/POP/Gmail API access, "Send as" for
   Google-hosted identities (other Gmail addresses, Google Workspace addresses), and
   third-party IMAP/SMTP accounts inside the Gmail Android/iOS apps.
-- **Ruled out: Google Workspace for the domain.** Gmail still allows Send-as for Workspace
-  addresses, but a Google account for `me@example.net` would take over that address across
-  Google. Calendar invites and Drive shares sent to it would go there instead of to your main
-  account. People would share with both, and you'd end up with two half-accounts (R6,
-  Option 1).
-- **Recommended: build a small personal service, "mmail Outbox".**
-  You keep composing in the Gmail apps, including Gemini, but instead of pressing Gmail's
-  *Send* you leave the draft and tap a notification such as "Send as me@example.net". The
-  service sends the draft through smtp2go or forwardemail and files a Sent copy back into the
-  Gmail thread. Gmail stays the store, the Gmail apps stay the UI, and work and home share
+- **Ruled out: Google Workspace for the domain (all variants).** A separate Google account for
+  `me@example.net` splits `me@gmail.com` and `me@example.net` across two Google accounts
+  (R1/R6, Options 1a–1b). Converting your existing account in place (Option 1c,
+  [WORKSPACE.md](WORKSPACE.md)) avoids the split, but turns off Family Link and consumer-only
+  Google services (Family groups, Google One/AI Pro, YouTube Premium, Fitbit, Android backup),
+  violating R8.
+- **Recommended (if staying on consumer Gmail): build a small personal service, "mmail
+  Outbox".** You keep composing in the Gmail apps, including Gemini, but instead of pressing
+  Gmail's *Send* you leave the draft and tap a notification such as "Send as me@example.net".
+  The service sends the draft through smtp2go or forwardemail and files a Sent copy back into
+  the Gmail thread. Gmail stays the store, the Gmail apps stay the UI, and work and home share
   one interface.
 - **Ruled out: reverse-alias relays** (addy.io, SimpleLogin, or our own). They'd give
   zero-tap replies, but only by putting a rewriter in the path of every incoming email, so
   any bug or outage means mail you never see (R7, Option 3).
 - **Test first, 15 minutes:** the Gmail Android app can still add non-Google IMAP/SMTP
   accounts. If one that points back at your own Gmail can send via smtp2go (Option 4, E2),
-  Android needs no code at all, and the Outbox shrinks to a web-only helper.
-- **Free fallback:** send from @gmail.com, optionally with Reply-To set to the domain
-  address, plus a small exception path for the services that require the registered address.
-  Option 0 below covers what that looks like and what it costs you.
-- **Not recommended:** building a full mail client; migrating to Fastmail or self-hosting.
-  Work is Gmail anyway, so these make the "one interface" goal worse, not better.
+  Android needs no code at all, and the Outbox shrinks to a web-only helper (note: it adds an
+  IMAP account inside the Gmail app, though not a second Google account).
+- **Zero-code off-Gmail path:** migrate mail to a custom-domain provider such as Fastmail
+  (Option 10, [MIGRATE.md](MIGRATE.md)) or Forward Email IMAP (Option 9) while keeping your
+  single consumer Google account (with `me@example.net` as an alternate email and
+  `me@gmail.com` forwarding in). That keeps one public identity and one consumer Google
+  account (R1/R6/R8), at the cost of losing Gmail's mail features and having two UIs on
+  desktop web (R5).
+- **Free fallback (gives up R1):** send from @gmail.com, optionally with Reply-To set to the
+  domain address, plus a small exception path for the services that require the registered
+  address. Option 0 below covers what that looks like and what it costs you.
+- **Not recommended:** building a full mail client or self-hosting mail. Work is Gmail anyway,
+  so building a client makes the "one interface" goal worse, and self-hosting adds ops burden
+  without solving it.
 
 Placeholders used throughout: `me@gmail.com` is the primary Gmail account; `me@example.net`
 is the custom-domain address (and `*@example.net` its other aliases).
@@ -96,20 +105,25 @@ setup is deprecated and to point users at its webmail and apps ([FE FAQ][fe-faq]
 
 Must:
 
-- **R1** Consumer Gmail (`me@gmail.com`) stays the mail store and primary Google account.
-  Calendar, Gemini, Photos etc. stay put.
+- **R1** One public identity, and no split Google accounts. Correspondents know you as
+  `me@example.net`, and `me@gmail.com` and `me@example.net` must not end up routed to two
+  separate Google accounts (as happens if you sign up for a new Google Workspace account on
+  `example.net` alongside `me@gmail.com`). Staying on consumer Gmail or keeping
+  `me@gmail.com` as the account address is **not** required.
 - **R2** Recipients see mail from `me@example.net`, DKIM-signed and DMARC-aligned for
-  `example.net`, sent through an external provider (smtp2go, forwardemail).
+  `example.net` (whether hosted directly by the mail provider or sent through an external
+  SMTP provider such as smtp2go or Forward Email).
 - **R3** Works well on Android, the primary device, where the Gmail app is the heavy-use client.
 - **R4** Works acceptably on desktop web (moderate use).
 - **R5** One interface for home and work. Work is Google Workspace Gmail, and work policy
   usually rules out third-party clients on work mail. **In practice the shared interface has
   to be the Gmail apps themselves.**
-- **R6** One Google identity. Calendar invites and Drive/Docs shares addressed to
-  `me@example.net` must keep reaching the consumer account (e.g. through its alternate
-  email). No other Google account, Workspace tenant or Cloud Identity tenant may own the
-  address or the domain. Otherwise people share with two "you"s and the Google identity
-  splits.
+- **R6** One Google identity (the Google-services side of R1). Calendar invites and
+  Drive/Docs shares addressed to either `me@example.net` or `me@gmail.com` must reach the
+  same Google account (e.g. through an alternate email on a single consumer account, or an
+  in-place conversion where one account keeps both addresses). No *second* Google account,
+  Workspace tenant or Cloud Identity tenant may claim `example.net` alongside
+  `me@gmail.com`, or people share with two "you"s and the Google identity splits.
 - **R7** Nothing invasive on a critical path.
   - Inbound mail never passes through anything we build or a third party rewrites: Forward
     Email forwards straight into Gmail, as today.
@@ -118,6 +132,10 @@ Must:
   - Background tidying of your own sent copies, like the optional Sent fixer (DESIGN.md
     §4.7), is allowed only if it is opt-in, narrowly matched, off the critical path and
     recoverable: Trash, never hard delete.
+- **R8** A single personal Google account on the phone, and it must support Family Link and
+  consumer Google services (Family groups, Google One/AI Pro, YouTube Premium, Play, Fitbit,
+  Android backup). Together with R1/R6, this rules out Google Workspace even via in-place
+  conversion (Option 1c).
 
 Should:
 
@@ -186,8 +204,9 @@ pros, cons, cost and confidence.
 **Pros:** costs nothing, needs no effort and has nothing to break. Every Gmail feature works
 everywhere, and Gmail's own DKIM/DMARC is perfectly aligned.
 
-**Verdict:** a fine *fallback* and a reasonable default for casual mail, but it trades away
-long-term identity. Better as part of a hybrid (Option 0b, workflow F in §4) than on its own.
+**Verdict:** violates R1 (splits your public identity by exposing `me@gmail.com`) and R2.
+Only a zero-effort *fallback* if you're willing to give up R1, or as part of a hybrid
+(Option 0b, workflow F in §4).
 
 ### Option 0b — Gmail by default, domain on demand
 
@@ -199,38 +218,47 @@ new mail. Use `me@example.net` only where it matters:
 - formal correspondence.
 
 The domain sends go through whichever exception path is cheapest: Forward Email webmail,
-FairEmail, Thunderbird, or the mmail Outbox. This limits dilution to new and casual contacts
-while keeping the important relationships on the domain.
+FairEmail, Thunderbird, or the mmail Outbox. This still violates R1's one-public-identity
+requirement, though it limits dilution to new and casual contacts while keeping the important
+relationships on the domain.
 
 ### Option 1 — Make the domain a Google-hosted identity (Workspace): rejected
 
-Google keeps "Send as" for Google-hosted identities, so the obvious moves were:
+Google keeps "Send as" for Google-hosted identities, so there are three variants:
 
-- **1a.** One Workspace Business Starter seat (~$84/yr) for `me@example.net`, added as a
-  Send-as address in consumer Gmail over `smtp.gmail.com`. Whether consumer → Workspace
-  Send-as is meant to survive is unconfirmed either way.
-- **1b.** Move home mail into that Workspace account, which is Google's own suggestion for
-  custom domains.
+- **1a (rejected, R1/R6).** One Workspace Business Starter seat (~$84/yr) for `me@example.net`,
+  added as a Send-as address in consumer Gmail over `smtp.gmail.com`. Whether consumer →
+  Workspace Send-as is meant to survive is unconfirmed either way.
+- **1b (rejected, R1/R6).** Sign up for a new Workspace account on `me@example.net` and move
+  home mail there, which is Google's own suggestion for custom domains.
+- **1c (rejected, R8).** Buy Workspace on your existing `me@gmail.com` account and verify
+  `example.net` on it, so `me@example.net` becomes the primary address and `me@gmail.com`
+  keeps delivering to the same Google account ([WORKSPACE.md](WORKSPACE.md)).
 
-**Both violate R6.** A Google account that owns `me@example.net` takes over that address
-across Google, even if it is only used for sending:
+**1a and 1b violate R1 and R6.** A separate Google account that owns `me@example.net` takes
+over that address across Google, even if it is only used for sending:
 
+- `me@gmail.com` and `me@example.net` route to two separate Google accounts.
 - Calendar invitations and Drive/Docs shares addressed to `me@example.net` resolve to the
   Workspace account, not `me@gmail.com`.
 - Collaborators see two "you"s and share with whichever they picked, so over time you have
   two half-accounts.
-- 1b additionally moves the store (R1), and Photos, Play and Google One can't follow.
+- With 1b, Photos, Play, Family and Google One can't follow, so `me@gmail.com` stays alive
+  as a second Google account anyway.
 
-The same applies to anything else that registers the domain with Google as an organisation
-(Cloud Identity Free, Workspace Essentials). **Don't verify `example.net` with Google
-Workspace or Cloud Identity at all**, not even for a trial.
+The same split happens with anything else that registers `example.net` in a second Google
+organization (Cloud Identity Free, Workspace Essentials). **Don't verify `example.net` in a
+separate Workspace or Cloud Identity tenant**, not even for a trial.
 
-**The single-identity variants don't rescue it either.** You could make Workspace your *only*
-Google account, either by migrating or by converting `me@gmail.com` in place through domain
-verification. But Workspace accounts can't create, join or manage a family group or
-supervise children with Family Link. They also can't have Google One/AI Pro, YouTube Premium,
-Play Pass, Fitbit linking or Android backup, and Gemini is limited and loses Personal
-Intelligence. Full pros and cons: [WORKSPACE.md](WORKSPACE.md).
+**1c satisfies R1 and R6, but violates R8.** Converting your existing account in place keeps
+one public identity (`me@example.net`) and one Google account (with `me@gmail.com` still
+arriving there), so it avoids the account split. It fails R8 because domain-verified
+Workspace accounts can't create, join or manage a family group or supervise children with
+Family Link, and can't have Google One/AI Pro, YouTube Premium, Play Pass, Fitbit linking or
+Android backup; Gemini also loses Personal Intelligence and consumer connected apps, and
+undoing the conversion is poorly supported. Keeping a second consumer Google account on your
+phone for Family Link brings back the two-account split (R1/R6/R8). Full pros and cons:
+[WORKSPACE.md](WORKSPACE.md).
 
 ### Option 2 — mmail Outbox: compose in Gmail, dispatch externally (build)
 
@@ -383,25 +411,41 @@ project that never finishes, and it still fails R5 because work stays in the Gma
 
 Turn on IMAP storage at Forward Email ($3/mo for 10 GB) and add `me@example.net` as an
 "Other" account in the Gmail Android app. Desktop: Forward Email webmail or Thunderbird.
+Auto-forward `me@gmail.com` into `me@example.net` and keep `me@example.net` as an alternate
+email on your single consumer Google account.
 
-- **Pros:** officially supported by both Google and Forward Email; native Send on Android.
+- **Pros:** officially supported by both Google and Forward Email; native Send on Android;
+  satisfies R1/R6/R8 (one public identity and one consumer Google account) with zero code.
 - **Cons:**
-  - The domain mail lives outside Gmail, against R1. A forwarded copy into Gmail can keep
-    Gmail as the archive, but sent mail won't be there unless synced.
+  - Domain mail lives outside Gmail, so Gmail search and Gemini don't see it (a forwarded copy
+    into Gmail can archive inbound mail, but sent mail isn't there unless synced).
+  - Adds a second (IMAP) account inside the Gmail Android app, though not a second Google
+    account.
   - No Gemini or Gmail spam filtering on that account, now that Gmailify is gone (doc).
-  - No web UI inside Gmail.
+  - No web UI inside Gmail (fails R5 on desktop web).
 
-### Option 10 — Migrate (not preferred)
+### Option 10 — Migrate mail off Gmail (keep one consumer Google account)
+
+Move `example.net` mail to another provider (e.g. Fastmail), forward `me@gmail.com` into it,
+and keep your existing single consumer Google account (with `me@example.net` as an alternate
+email) for Calendar, Drive, Photos, Family Link and Google One. Because no second Google
+account claims `example.net`, this **satisfies R1, R6 and R8**.
+
+If you also enable the Gmail *shadow archive* in [MIGRATE.md §4](MIGRATE.md#4-the-hybrid-fastmail-primary-everything-copied-into-gmail),
+leave Gmail's global automatic forwarding **off** and forward `me@gmail.com` using a Gmail
+filter that excludes the shadow-archive plus-addresses (`me+fastmail@gmail.com` and
+`me+fastmail-sent@gmail.com`); otherwise Gmail's global forwarder loops archive and Auto Bcc
+copies back into Fastmail.
 
 What you'd lose by moving mail to another provider (Gemini over mail, Calendar's auto-added
 events, Gmail spam filtering, one web UI), a provider-by-provider table against your criteria,
-and a "Fastmail plus copies into Gmail" hybrid are in [MIGRATE.md](MIGRATE.md).
+and the loop-free shadow-archive setup are in [MIGRATE.md](MIGRATE.md).
 
 | Option | Price (2026) | Notes |
 |---|---|---|
-| **Fastmail** | ~$5–6/mo | Custom domain, wildcard send-as, Gmail import, two-way Google Calendar sync. No AI; an MCP server for external AI tools. Decent Android app. Fails R5: work stays in Gmail, so two UIs. |
-| **Self-host** (Stalwart, Mox, Mailcow) | VPS + relay | Software is mature. Residential IPs are blocklisted and port 25 is blocked, so outbound needs a relay anyway. You become the on-call. Solves nothing Option 2 doesn't. |
-| Proton, Zoho, iCloud+, Purelymail, Migadu, MXroute | $10/yr–$5/mo | Viable stores. All fail R1/R5 the same way. Proton has no IMAP on Android, so it can't be added to the Gmail app at all. |
+| **Fastmail** | ~$5–6/mo | Custom domain, wildcard send-as, Gmail import, two-way Google Calendar sync. No AI; an MCP server for external AI tools. Decent Android app (or add via IMAP in the Gmail Android app). Satisfies R1/R6/R8; fails R5 on desktop web (two UIs vs work Gmail). |
+| **Self-host** (Stalwart, Mox, Mailcow) | VPS + relay | Software is mature. Residential IPs are blocklisted and port 25 is blocked, so outbound needs a relay anyway. You become the on-call. Solves nothing Option 2 or Fastmail doesn't. |
+| Proton, Zoho, iCloud+, Purelymail, Migadu, MXroute | $10/yr–$5/mo | Viable stores. All satisfy R1/R6/R8 the same way (keeping one consumer Google account), and all fail R5 on web and lose Gmail-native mail features. Proton has no IMAP on Android, so it can't be added to the Gmail app at all. |
 | Microsoft 365 custom domain | — | No new custom domains since Nov 2023. |
 
 ### Cross-cutting: the Sent folder
@@ -444,27 +488,30 @@ Notes:
   - **Now → January:** today's Send-as, frozen.
   - **January → whenever B ships:** E or D.
   - **Then:** B.
-- **There is no "nothing changes" workflow.** The only way to keep today's exact UX was a
-  Google-hosted identity (Option 1), which splits your Google account.
+- **There is no "nothing changes" workflow.** Keeping today's exact Gmail UX requires Google
+  Workspace (Option 1): a separate seat (1a/1b) splits your Google accounts (R1/R6), while
+  converting your existing account in place (1c) loses Family Link and consumer Google
+  services (R8, [WORKSPACE.md](WORKSPACE.md)).
 
 ## 5. Comparison
 
 ✓ good · ~ partial · ✗ poor
 
-| Option | Android UX | Web UX | One UI with work (R5) | Gmail stays store (R1) | Gemini/Calendar intact | Inbound untouched | Build effort | Running cost | Fragility |
+| Option | Android UX | Web UX | One UI with work (R5) | One identity, no split (R1/R6) | Family Link & consumer features (R8) / Gmail features | Inbound untouched | Build effort | Running cost | Fragility / blockers |
 |---|---|---|---|---|---|---|---|---|---|
-| 0 @gmail.com | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | none | $0 | none (but identity cost) |
-| 0b Hybrid | ~ | ~ | ~ | ✓ | ✓ | ✓ | none | $0 | low |
-| 1a Workspace identity | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | none | ~$84/yr | **rejected: splits Google identity (R6)** |
-| 1b Move to Workspace | ✓ | ✓ | ✓ | ✗ | ~ | ✓ | migration | ~$84/yr | **rejected: splits Google identity (R6)** |
+| 0 @gmail.com | ✓ | ✓ | ✓ | ✗ (splits public identity) | ✓ | ✓ | none | $0 | none (violates R1 & R2) |
+| 0b Hybrid | ~ | ~ | ~ | ✗ (exposes @gmail.com) | ✓ | ✓ | none | $0 | low (violates R1) |
+| 1a Workspace identity | ✓ | ✓ | ✓ | ✗ | ✓ | ✓ | none | ~$84/yr | **rejected: splits Google accounts (R1/R6)** |
+| 1b Separate Workspace account | ✓ | ✓ | ✓ | ✗ | ~ | ✓ | migration | ~$84/yr | **rejected: splits Google accounts (R1/R6)** |
+| 1c Convert account to Workspace | ✓ | ✓ | ✓ | ✓ | ✗ (loses Family Link, Google One, YT Premium, Fitbit, backup) | ✓ | conversion | ~$84–168/yr | **rejected: fails R8 ([WORKSPACE.md](WORKSPACE.md))** |
 | 2 mmail Outbox | ~ (+1–2 taps) | ✓ (with ext) | ✓ | ✓ | ✓ | ✓ | medium | ~$0 | medium (our service, API quirks) |
-| 3 Relay (bought or built) | ✓ replies only | ✓ replies only | ✓ | ✓ | ✓ | ✗ | none / high ([RELAY.md](RELAY.md)) | $0–120/yr | **rejected for the plan: rewriter on the inbound path (R7); replies only** |
-| 4 Gmail app IMAP identity | ~ (+2 taps) | ✗ | ~ | ✓ | ~ | ✓ | none | $0 | **unknown until E2** |
+| 3 Relay (bought or built) | ✓ replies only | ✓ replies only | ✓ | ~ (leaks @gmail.com on new mail) | ✓ | ✗ | none / high ([RELAY.md](RELAY.md)) | $0–120/yr | **rejected for the plan: rewriter on the inbound path (R7); replies only** |
+| 4 Gmail app IMAP identity | ~ (+2 taps) | ✗ | ~ | ✓ | ✓ consumer / ~ Gmail | ✓ | none | $0 | **unknown until E2** (adds IMAP entry in Gmail app) |
 | 5 Extension alone | ✗ | ✓ | ~ | ✓ | ✓ | ✓ | low–medium | ~$0 | medium (Gmail DOM) |
-| 7 FairEmail + Thunderbird | ~ (2nd app) | ~ (desktop) | ✗ | ✓ | ✗ in those apps | ✓ | none | $0–small | low |
-| 8 Own client | ~ | ~ | ✗ | ✓ | ✗ | ✓ | very high | ~$0 | high |
-| 9 Domain IMAP in Gmail app | ✓ | ✗ | ~ | ✗ | ✗ | ~ | none | $36/yr | low |
-| 10 Fastmail / self-host | ~ | ~ | ✗ | ✗ | ✗ | — | migration | $60+/yr | low / high |
+| 7 FairEmail + Thunderbird | ~ (2nd app) | ~ (desktop) | ✗ | ✓ | ✓ consumer / ✗ Gmail UI | ✓ | none | $0–small | low |
+| 8 Own client | ~ | ~ | ✗ | ✓ | ✓ consumer / ✗ Gmail UI | ✓ | very high | ~$0 | high |
+| 9 Domain IMAP in Gmail app | ✓ | ✗ | ~ (Android ✓, web ✗) | ✓ (with @gmail.com fwd) | ✓ consumer / ✗ Gmail mail features | ~ | none | $36/yr | low (adds IMAP entry in Gmail app) |
+| 10 Fastmail / self-host | ~ | ✓ | ✗ (or Android ~ via IMAP) | ✓ (with loop-free @gmail.com fwd) | ✓ consumer / ✗ Gmail mail (~ with shadow archive) | — | migration | $60+/yr | low / high ([MIGRATE.md](MIGRATE.md)) |
 
 ## 6. Recommendation and decision tree
 
@@ -483,36 +530,44 @@ Notes:
 **Then:**
 
 ```
-E2 passes (Gmail app sends as the domain via an "Other" IMAP account)?
-├─ yes → Android: Option 4, native inside the Gmail app (workflow D).
-│        Web: mmail in web-only mode — the extension plus a small dispatch
-│        endpoint; no draft watching, no notifications (DESIGN.md §3).
-│        Until that ships: Thunderbird or Forward Email webmail.
-└─ no  → Android: full mmail Outbox with notifications (workflow B).
-         Web: the same backend plus the extension.
-         Until it ships: FairEmail (Android) + Thunderbird (desktop),
-         i.e. workflow E.
+Keep one consumer Google account on your phone (supports Family Link & consumer services, R8;
+no Workspace tenant for example.net).
 
-Decide not to run anything? Workflow E (hybrid) or F (Reply-To), using the
-E0 inventory to update the services that check your sender address.
+Do you need Gmail as your mail store/UI (Gemini in Gmail, Gmail spam, one web UI w/ work)?
+├─ no  → Option 10 (Fastmail, ~$60/yr) or Option 9 (Forward Email IMAP, $36/yr),
+│        forwarding @gmail.com into the new mailbox (use filter-based forwarding excluding
+│        shadow-archive plus-addresses if enabling MIGRATE.md §4's Gmail shadow archive).
+└─ yes → E2 passes (Gmail app sends via an "Other" IMAP account) and an extra IMAP entry in
+         the Gmail app is acceptable?
+         ├─ yes → Android: Option 4, native inside the Gmail app (workflow D).
+         │        Web: mmail in web-only mode — extension + small dispatch
+         │        endpoint; no draft watching, no notifications (DESIGN.md §3).
+         │        Until that ships: Thunderbird or Forward Email webmail.
+         └─ no  → Android: full mmail Outbox with notifications (workflow B) — keeps a single
+                  account in the Gmail app too.
+                  Web: the same backend plus the extension.
+                  Until it ships: FairEmail (Android) + Thunderbird (desktop).
 ```
 
 **Why this order.**
 
-- Workspace is ruled out (R6) and relays are ruled out (R7). That leaves no Google-native or
-  zero-tap way to keep the domain as a sending identity.
-- Option 4 is the least janky Android path, if Gmail allows it: two taps, all inside the
-  Gmail app.
-- The Outbox is the fallback for Android and the way to make the web feel native. Neither
-  touches inbound mail. If either fails, the draft stays in Gmail and Gmail's own Send still
-  works.
+- All Workspace variants are ruled out (1a/1b split Google accounts, violating R1/R6; 1c drops
+  Family Link and consumer Google services, violating R8), and relays (Option 3) are ruled
+  out by R7.
+- Both off-Gmail providers (Options 9–10) and consumer-Gmail outbound workarounds (Options 2,
+  4, 7) satisfy R1, R6 and R8. The main trade-off is zero-code native custom-domain mail off
+  Gmail vs keeping Gmail's mail features (Gemini, spam filtering, one web UI with work).
+- If you stay on consumer Gmail, Option 4 is the least janky Android path if E2 passes and an
+  extra IMAP entry in the Gmail app is acceptable; the Outbox (Option 2) keeps a single
+  account in the Gmail app and makes the web feel native. Neither touches inbound mail; if
+  either fails, the draft stays in Gmail and Gmail's own Send still works.
 
 ## 7. Experiments to run before January 2027
 
 | ID | Experiment | Steps | Pass criteria |
 |---|---|---|---|
 | **E0** | Inventory of domain sending | Google Takeout → Mail → only the *Sent* label (mbox), then a local script (no OAuth needed). Alternatively Gmail search `in:sent from:(*@example.net)`. Count messages and recipients per domain over 1/3/10 years; flag helpdesk domains (zendesk.com, freshdesk.com, helpscoutapp.com, service-now.com, atlassian.net…), list traffic (List-Id on received mail) and ingest addresses. | A CSV of "who knows me only as @example.net" and "who checks my sender address". |
-| ~~E1~~ | ~~Consumer → Workspace Send-as~~ | Dropped: Option 1 is rejected (R6). Don't verify the domain with Workspace even for a trial. | — |
+| ~~E1~~ | ~~Consumer → Workspace Send-as~~ | Dropped: separate Workspace seats (1a/1b) split Google accounts (R1/R6). Don't verify the domain in a second Workspace tenant even for a trial. | — |
 | **E2** | Gmail app IMAP identity | On Android, set up as in Option 4. Reply to a thread in the Google account, switch From, Send. | The app accepts `imap.gmail.com`. The reply is delivered from `me@example.net` with DKIM pass. The sent copy shows in the *same Gmail thread* and in Gmail's Sent. Record exactly where it lands: the real Sent, another label (fixable by the Sent fixer), or nowhere (Option 4 then has no Sent copy). |
 | **E3** | Gmail API behaviours (for Option 2) | With a throwaway OAuth client: (a) `drafts.get format=raw` on a reply drafted in the Android app — does it carry In-Reply-To/References? (b) the Sent filing strategies S1–S5 in DESIGN.md §4.7 (`mmail doctor`): which ones give `SENT`, thread, and show as "me"? Run now and again after the January cutover. (c) the unfiltered `watch` used in production (DESIGN.md §4.2, history filtered locally): latency after leaving compose on Android, and how quickly a sent message and a deleted draft appear in history; how often web autosave fires. (d) Does smtp2go keep our Message-ID? (e) Does `messages.send` rewrite a non-alias From? (f) Gmail's Undo Send, on Android and on web: tap Send on a test draft. Does the draft leave `drafts.list` at the tap or when the window closes? When does the `SENT` message appear, and does the watch fire inside the window? After Undo, does the draft come back with the same draft ID and message ID? | (a)–(d) and (f) behave as DESIGN.md assumes (A9 and A10 for (f)); any deviation is noted there. |
 | ~~E4~~ | ~~Reverse-alias trial~~ | Dropped: Option 3 is rejected (R7). | — |

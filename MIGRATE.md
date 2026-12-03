@@ -88,12 +88,21 @@ spam filtering, categories or smart features; it's a plain IMAP client inside Gm
 If you move, keep Gmail as a *shadow archive* so the Gemini and search half of your wish list
 mostly survives.
 
-- **Inbound:** a Fastmail rule sends a copy of everything to `me@gmail.com`, with SRS.
+- **Inbound archive copy:** a Fastmail rule sends a copy of domain mail to
+  `me+fastmail@gmail.com`, with SRS, excluding mail already forwarded from Gmail (see below).
   Mail Fastmail classifies as spam isn't forwarded (doc).
-- **Sent:** Fastmail's per-address **Auto Bcc** to `me@gmail.com`, optionally including mail
-  sent from other clients (doc).
-- **In Gmail:** a filter so the copies skip the inbox and get a `fastmail` label (and
-  `fastmail/sent` for the Bcc'd ones). Gmail then isn't a second inbox to triage.
+- **Sent:** Fastmail's per-address **Auto Bcc** to `me+fastmail-sent@gmail.com`, optionally
+  including mail sent from other clients (doc).
+- **Forwarding `@gmail.com` into Fastmail without looping:** do **not** turn on Gmail's
+  global automatic forwarding — Gmail's global setting forwards all non-spam incoming mail,
+  which would send Fastmail's archive and Auto Bcc copies straight back to Fastmail. Instead,
+  leave global forwarding off and use a Gmail **filter** matching
+  `-deliveredto:me+fastmail@gmail.com -deliveredto:me+fastmail-sent@gmail.com` to forward
+  direct `@gmail.com` mail to `me+gmail@example.net` (and exclude `me+gmail@example.net` from
+  Fastmail's inbound shadow-archive rule, since Gmail already has that copy).
+- **In Gmail:** filters on `deliveredto:me+fastmail@gmail.com` (`fastmail`) and
+  `deliveredto:me+fastmail-sent@gmail.com` (`fastmail/sent`) so copies skip the inbox. Gmail
+  then isn't a second inbox to triage.
   - The sent copies arrive as *incoming* mail, because Gmail no longer knows
     `me@example.net` is yours.
 - **What you get:** Gemini, Personal Intelligence and Deep Research over all your mail, plus
