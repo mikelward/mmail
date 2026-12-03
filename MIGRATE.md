@@ -13,21 +13,27 @@ search snippets.
 
 ## TL;DR
 
-- **Easiest operationally:** no code, no workarounds; the provider just sends as your domain.
-- **But it gives up most of what you listed:**
+- **Easiest operationally:** no code, no workarounds; the provider just sends as your domain,
+  with native FCM push and zero extra taps.
+- **What you give up:**
   - Gemini over your mail: Gemini only reads Gmail.
-  - Calendar's auto-added flights and reservations.
-  - Gmail-grade spam filtering: probably a step down, even at Fastmail.
-  - One interface on the web: Gmail web can't show other accounts any more.
+  - Calendar's auto-added flights and reservations (may already not fire on forwarded domain
+    mail).
+  - Gmail-grade spam filtering: probably a slight step down, even at Fastmail.
+  - Exact work-Gmail chrome on web and Android (though Fastmail's Labels mode, swipes and
+    shortcuts stay closest to work Gmail).
 - **Only Fastmail fits your criteria at all.**
   - Proton: search limits, which matches your memory.
   - Outlook.com: worse spam filtering, and no new custom domains since 2023.
   - iCloud+: no Android app.
   - HEY and Tuta: no IMAP.
-- **If you do move, use the hybrid** (§4): Fastmail as primary, with every inbound and sent
-  message copied into Gmail, so Gemini and Gmail search still see your mail.
+- **Clean break (§5) vs shadow-archive hybrid (§4):** you can copy all existing Gmail mail
+  and labels into Fastmail, keep using Google Calendar via your alternate email, auto-forward
+  straggler `@gmail.com` mail into Fastmail, and stop checking personal Gmail (§5). If you
+  still want Gemini/Gmail search over future mail, use the loop-free shadow-archive hybrid
+  instead (§4).
 - **Cheap way to find out:** a two-week Fastmail trial on a secondary address before moving
-  the primary domain.
+  DNS or migrating history.
 
 ## 1. Your criteria, provider by provider
 
@@ -116,7 +122,87 @@ mostly survives.
   - one web UI.
 - **Cost:** Fastmail ~$60/yr, plus the copies count against your Google storage.
 
-## 5. Provider notes
+## 5. Clean break from Gmail: migration and Google Calendar
+
+If you don't need Gemini or Gmail search over future personal mail (so you skip the §4 shadow
+archive), you can copy your full Gmail history into Fastmail, keep using Google Calendar on
+your existing consumer Google Account, and stop checking personal Gmail day to day.
+
+### 5.1 Google Calendar with Fastmail
+
+Keep `me@example.net` listed as an **alternate email** on your existing consumer Google
+Account, and enable *Google Calendar → Settings → your primary calendar → Other
+notifications → "Allow responding to invitations forwarded through alternative email
+addresses"* (doc):
+
+- **Invites from Google Calendar users:** invitations sent to `me@example.net` automatically
+  appear on your primary Google Calendar on your single consumer Google Account (Family Link
+  and shared family calendars keep working as today).
+- **Quirk — RSVP and organizer address:** when you RSVP or send a new invite from Google
+  Calendar, Google sends it from `me@gmail.com` rather than `me@example.net` (same behavior
+  as consumer Google Calendar today) (doc).
+- **Quirk — non-Google `.ics` invites (Outlook, Apple, etc.):** because mail arrives in
+  Fastmail rather than Gmail, Gmail won't auto-add `.ics` attachments to Google Calendar. On
+  Android, tap the `.ics` in Fastmail to open/add it in Google Calendar. Fastmail also offers
+  two-way Google Calendar sync, but Fastmail's docs warn that Google-originated invites must
+  still be accepted in Google Calendar and synced events strip attachments (doc).
+- **Quirk — "Events from Gmail":** automatic flight/hotel/reservation cards don't fire on
+  mail hosted outside Gmail (Google already excludes forwarded mail, so verify whether
+  `me@example.net` bookings auto-add today).
+- **Alternative (Fastmail Calendar):** moving personal calendars to Fastmail Calendar lets
+  you accept `.ics` invites and send RSVPs/invites natively as `me@example.net`, and sync
+  into Android's Calendar app via CalDAV/DAVx5 — though staying on Google Calendar is usually
+  easier if you share calendars with family on Google.
+
+### 5.2 Copying existing mail and never checking Gmail again
+
+1. **Check mailbox size (with headroom):** Fastmail Individual (~$60/yr) splits its 60 GB
+   total storage into **50 GB for mail, calendar and contacts** plus 10 GB for file storage,
+   and Fastmail counts base64-encoded attachment sizes (~1/3 larger than the unencoded sizes
+   Gmail reports) (doc). Leave headroom under 50 GB (or run an initial import before DNS
+   cutover to measure real Fastmail usage, adding extra mail storage if needed, then run a
+   catch-up import after step 3).
+2. **Turn on Labels mode first:** in Fastmail, enable *Settings → Folders & Labels → Use
+   labels* before importing so multi-label Gmail messages stay single messages with multiple
+   labels rather than duplicating across folders (doc).
+3. **Cut over DNS and turn on straggler forwarding before the final import:**
+   - Point `example.net` MX, SPF, DKIM and DMARC records to Fastmail so new domain mail
+     arrives directly (no forwarding hop, native FCM push). Leave the existing Forward Email
+     forwarding rule active during propagation so senders with cached old MX records still
+     deliver into Gmail.
+   - Enable **Gmail automatic forwarding** (*Gmail Settings → Forwarding and POP/IMAP*) to
+     forward new mail sent directly to `me@gmail.com` to a **Fastmail-hosted address** (your
+     Fastmail account address such as `me@fastmail.com` or Fastmail's migration forwarding
+     address — **not** `me@example.net`) (doc). Using an address independent of `example.net`
+     avoids looping back through Forward Email into Gmail while old MX records are cached
+     (and is safe with no loop as long as you aren't copying mail back to Gmail under §4).
+     Optionally set Gmail to archive or delete its local copy.
+   - Send test messages to both `me@example.net` and `me@gmail.com` and confirm both land in
+     Fastmail (and that `me@example.net` delivers directly to Fastmail's MX once DNS
+     propagates).
+4. **Run Fastmail's built-in Gmail importer:** *Settings → Migration → Import → Gmail* signs
+   in via Google OAuth and copies your full mailbox (Inbox, Sent, Archive, labels, threads,
+   dates and attachments) in the background (doc). Running the import *after* step 3 ensures
+   no messages arrive in Gmail during an unprotected gap after the import finishes (if you
+   import earlier to preview your archive, run a final catch-up import after step 3 is
+   verified). You can also import exported Gmail filters (XML) and Google Contacts (one-time
+   export/import; no ongoing Google Contacts sync).
+5. **Spot-check and walk away:** confirm the last few days of Gmail match Fastmail (covering
+   any mail routed to the old MX during DNS propagation), remove the old Forward Email rule
+   once propagation settles, and mute personal Gmail notifications on Android so the Gmail
+   app only surfaces work mail.
+
+**Two caveats to never opening Gmail again:**
+
+- **Gmail Spam isn't auto-forwarded:** mail sent directly to `me@gmail.com` that Gmail flags
+  as spam stays in Gmail's Spam folder (practically a non-issue once correspondents only know
+  `me@example.net`).
+- **Google's 2-year inactivity policy (doc):** using Android, Calendar, Drive, Photos, Play
+  or Family Link keeps your Google Account itself active. Google's policy does allow clearing
+  *Gmail* data specifically after 2 years of zero Gmail activity — irrelevant once Fastmail
+  is your live mail store and archive.
+
+## 6. Provider notes
 
 - **Fastmail:**
   - Google Calendar sync caveats: invitations must be opened in Google, event attachments are
@@ -134,19 +220,25 @@ mostly survives.
 - **iCloud+:** custom domains work, but on Android you're on IMAP with an app-specific
   password or the website, and custom-domain IMAP glitches are reported.
 
-## 6. Verdict
+## 7. Verdict
 
-- **Easiest, but not best for you.** Moving to Fastmail is the least engineering. It meets
-  custom-domain sending, mobile, web, speed and search. It loses Gemini-in-Gmail and
-  auto-events, is likely a step down on spam, and splits the desktop from work.
-- **With the hybrid,** Gemini over your mail mostly survives, at the cost of a duplicate
-  archive.
-- **Compared with the plan** (Option 4 and/or the mmail Outbox): those keep every Gmail
-  feature and the single interface, but need a 15-minute test and possibly some building.
-- **Before deciding, try it cheaply.** A Fastmail trial with a *secondary* domain address,
-  or a forwarded copy of your domain mail, used for two weeks. Watch spam, the Android app,
-  and how often you miss Gemini. Meanwhile, check whether Calendar auto-events work today
-  for bookings made with `me@example.net`; if they don't, moving loses nothing there.
+- **Strongest zero-code all-in-one option.** Moving to Fastmail avoids custom extensions and
+  Android IMAP workarounds while giving native custom-domain sending, native FCM push, zero
+  extra taps, and the closest non-Gmail UX to work Gmail (Labels mode, swipe-to-archive,
+  mostly matching web shortcuts). You trade off Gemini-in-Gmail, auto-events, exact
+  work-Gmail chrome, and potentially a small step down in spam filtering.
+- **Clean break (§5) vs hybrid (§4):** take the clean break (§5) if you'd rather stop
+  checking personal Gmail altogether; add the loop-free shadow archive (§4) only if you want
+  Gemini and Gmail search to keep seeing future personal mail.
+- **Compared with staying on Gmail** ([OPTIONS.md](OPTIONS.md) Workflows A and D): staying on
+  Gmail keeps Gmail's spam filter, Gemini and exact Gmail web (via Option 5a), but requires
+  either Thunderbird for Android (IMAP IDLE push, E5) or Option 4's tap/polling trade-off
+  (E2).
+- **Before deciding, try it cheaply.** A two-week Fastmail trial with a *secondary* domain
+  address, or a forwarded copy of your domain mail, lets you test spam filtering, the Android
+  app, Labels mode and Calendar invites before touching DNS or migrating history. Meanwhile,
+  check whether Calendar auto-events work today for bookings made with `me@example.net`; if
+  they don't, moving loses nothing there.
 
 ## Sources
 
@@ -156,6 +248,7 @@ mostly survives.
   - [Personal Intelligence](https://support.google.com/gemini/answer/16598406)
   - [Gemini custom MCP connectors](https://support.google.com/gemini/answer/17209137)
   - [Smart features settings](https://support.google.com/mail/answer/10079371)
+  - [Inactive Google Account Policy](https://support.google.com/accounts/answer/12418290)
 - Calendar:
   - [Events from Gmail](https://support.google.com/calendar/answer/6084018)
   - [Invitations to alternate addresses](https://support.google.com/calendar/answer/37135)
@@ -165,7 +258,8 @@ mostly survives.
   - [pricing](https://www.fastmail.com/pricing/us/)
   - [spam filtering](https://www.fastmail.help/hc/en-us/articles/1500000278142)
   - [search](https://www.fastmail.help/hc/en-us/articles/360060591213)
-  - [Google Calendar sync](https://www.fastmail.help/hc/en-us/articles/360058752754)
+  - [Google Calendar sync](https://www.fastmail.help/hc/en-us/articles/360058752754),
+    [calendar troubleshooting](https://www.fastmail.help/hc/en-us/articles/1500000279841)
   - [Gmail import](https://www.fastmail.help/hc/en-us/articles/360058752414)
   - [Auto Bcc](https://www.fastmail.help/hc/en-us/articles/1500000280401)
   - [forwarding](https://www.fastmail.help/hc/en-us/articles/360058753434)
