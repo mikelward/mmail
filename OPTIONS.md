@@ -544,7 +544,9 @@ copies back into Fastmail.
 
 What you'd lose by moving mail to another provider (Gemini over mail, Calendar's auto-added
 events, Gmail spam filtering, exact work-Gmail chrome), a provider-by-provider table against
-your criteria, and the loop-free shadow-archive setup are in [MIGRATE.md](MIGRATE.md).
+your criteria, the loop-free shadow-archive setup ([MIGRATE.md §4](MIGRATE.md#4-the-hybrid-fastmail-primary-everything-copied-into-gmail)),
+and the clean-break migration + Google Calendar guide ([MIGRATE.md §5](MIGRATE.md#5-clean-break-from-gmail-migration-and-google-calendar))
+are in [MIGRATE.md](MIGRATE.md).
 
 | Option | Price (2026) | Notes |
 |---|---|---|
