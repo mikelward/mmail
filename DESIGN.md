@@ -143,23 +143,36 @@ and mmail offers it again like any other draft.
 parties are the SMTP provider, which already sees the outbound mail today, and the browser's
 push service, which carries only an encrypted, minimal payload.
 
-**Web-only mode.** If E2 shows the Gmail Android app can send as the domain by itself
-(OPTIONS.md Option 4), mmail only has to serve Gmail web. Then the change feed (§4.2), the
-draft tracker and notifications (§4.3, §4.8), Pub/Sub and Web Push all go away. The extension
-calls `/dispatch` with a draft ID, and everything from the identity resolver to the Sent copy
-works unchanged.
+**Web-only modes (if E2 passes).** If E2 shows the Gmail Android app can send as the domain
+by itself (OPTIONS.md Option 4), mmail only has to serve Gmail web. The change feed (§4.2),
+the draft tracker and notifications (§4.3, §4.8), Pub/Sub and Web Push all go away. There are
+then two shapes:
 
-The **durable execution parts stay**:
-- **Cloud Tasks** runs the undo delay and each lifecycle step, so nothing depends on the
-  HTTP request that started it.
-- **Cloud Scheduler** runs the recovery sweep (§4.10) every few minutes. It enqueues the
-  overdue next step of every non-terminal dispatch: a `CONFIRMED` submit, and filing steps
-  driven by the filing status (`PENDING`, `FILING`, `FILED`). It also expires `SENDING`
-  leases into `UNCERTAIN` and raises the unresolved-dispatch alerts.
+1. **Serverless MV3 extension (preferred when E2 passes — zero cloud backend):** because both
+   **smtp2go** (`POST /v3/email/mime`) and **Forward Email** (`POST /v1/emails` with `raw`)
+   accept raw RFC 5322 MIME over HTTPS, the MV3 extension's service worker can run the entire
+   web dispatch pipeline directly — no Cloud Run, Firestore, Cloud Tasks, Cloud Scheduler,
+   Secret Manager, KMS or PWA at all. It uses your own personal GCP OAuth client to call
+   `threads.get(metadata)`, `drafts.get(format=raw)`, `messages.insert` and `drafts.delete`,
+   rewrites `From:` (and optionally normalizes outbound MIME), POSTs raw MIME directly to the
+   provider's HTTPS API, and keeps crash-safe outbox state in `chrome.storage.local` with
+   `chrome.alarms` recovery (§4.9). The only trade-offs vs a server are that credentials stay
+   in local browser storage rather than Secret Manager, and if the whole browser exits between
+   provider acceptance and `messages.insert`, filing finishes on the next browser launch.
+2. **Cloud Run web-only mode:** keep the server if you want Cloud Tasks durability across
+   browser exits, centralized Secret Manager storage, or the optional Sent fixer (§4.7)
+   running on a schedule. The extension calls `/dispatch` with a draft ID, and everything from
+   the identity resolver to the Sent copy works unchanged:
+   - **Cloud Tasks** runs the undo delay and each lifecycle step, so nothing depends on the
+     HTTP request that started it.
+   - **Cloud Scheduler** runs the recovery sweep (§4.10) every few minutes. It enqueues the
+     overdue next step of every non-terminal dispatch: a `CONFIRMED` submit, and filing steps
+     driven by the filing status (`PENDING`, `FILING`, `FILED`). It also expires `SENDING`
+     leases into `UNCERTAIN` and raises the unresolved-dispatch alerts.
 
-With min instances at zero, a request that ends or a process that dies never strands a
-dispatch. That's still a much smaller service: Cloud Run, Firestore, Secret Manager, Cloud
-Storage/KMS, Cloud Tasks and Cloud Scheduler.
+   With min instances at zero, a request that ends or a process that dies never strands a
+   dispatch. That's still a smaller service than full mode: Cloud Run, Firestore, Secret
+   Manager, Cloud Storage/KMS, Cloud Tasks and Cloud Scheduler.
 
 ## 4. Components
 
@@ -662,12 +675,18 @@ Limits:
   background by the Android app). Use a self-hosted ntfy or an access-controlled topic; never
   put subjects on a public topic.
 
-### 4.9 Gmail web extension (phase 3)
+### 4.9 Gmail web extension (phase 3, or standalone if E2 passes)
 
 - **Build:** Chrome MV3 with `@inboxsdk/core` (MV3-compatible, no remote code, actively
   released). It needs a free InboxSDK AppId (doc).
-- **Compose button.** Add **Send as ▾** to each compose view, preselected via
-  `GET /identity?threadId=…`. On click:
+- **Compose UX & guard.** Add a **From** / **Send as ▾** selector to each compose view,
+  preselected from the thread's `To`/`Delivered-To` headers. On `presending` (both clicking
+  **Send** and pressing `Ctrl/Cmd+Enter`), if a custom-domain identity is selected, call
+  `event.cancel()` and dispatch through our provider instead; if `me@gmail.com` is selected
+  on a domain thread, cancel and show the choice dialog (§2.3) (doc for `presending`/`cancel`).
+  On failure, leave the compose box open with the draft intact and never silently fall back to
+  `me@gmail.com` (OPTIONS.md R7).
+- **Server-backed dispatch (with full Option 2 or Cloud Run web-only mode):**
   1. make sure the draft is saved (wait for InboxSDK's saved state, then `getDraftID()`);
   2. fetch a confirmation token for the saved draft version **and the identity chosen in
      the dropdown** (`GET /dispatch/{draftId}/token?identity=…`, authenticated with the
@@ -686,17 +705,69 @@ Limits:
        confirm it there;
   4. `POST /dispatch {token}` (§4.10);
   5. close the compose view without re-saving.
-- **Guard.** On `presending`, if the thread resolves to a domain identity, call
-  `event.cancel()` and show the choice dialog (§2.3) (doc for `presending`/`cancel`).
-- **Pairing:** the extension gets a device token from the PWA via a one-time code, kept in
-  `chrome.storage.local`. The extension never holds Gmail OAuth tokens.
+  - **Pairing:** the extension gets a device token from the PWA via a one-time code, kept in
+    `chrome.storage.local`. The extension never holds Gmail OAuth tokens in this mode.
+- **Serverless dispatch (standalone when Option 4 handles Android):**
+  - **Auth & secrets:** runs entirely inside the MV3 service worker using your own personal
+    GCP OAuth client (published "In production", unverified, per §4.1):
+    - *Chrome (preferred):* `chrome.identity.getAuthToken` with a Chrome Extension OAuth
+      client ID pinned to your extension ID — no `client_secret`, and Chrome manages token
+      storage and refresh internally.
+    - *Other Chromium browsers:* `chrome.identity.launchWebAuthFlow` + Authorization Code +
+      PKCE with a personal Web-application OAuth client ID, redirect URI
+      `https://<extension-id>.chromiumapp.org/`, and the client's `client_secret` (Google
+      still requires `client_secret` on code exchange and refresh for Web-application
+      clients). Because this is a personal, local-only extension, you paste your own
+      `client_secret` once in the extension's options page (never committed to git).
+    - **Storage isolation:** `chrome.storage.local` is exposed to content scripts by default
+      (doc), so the service worker calls
+      `chrome.storage.local.setAccessLevel({accessLevel: 'TRUSTED_CONTEXTS'})` (and the same
+      on `chrome.storage.session`) at startup before reading or writing any credentials or
+      persisted MIME. Access tokens stay in `chrome.storage.session`; the provider API key
+      (and, on the `launchWebAuthFlow` path, the `client_secret` and refresh token) stays in
+      `chrome.storage.local` and never reaches content scripts or web pages.
+  - **Send flow:** wait for draft save → fetch raw RFC 5322 MIME via `drafts.get(format=raw)`
+    and **require an exact message-ID match** against the saved version exposed by InboxSDK
+    (if InboxSDK doesn't expose the message ID, or if `draft.message.id` differs because
+    another device edited the draft, never send one-click — show the fetched snapshot's
+    recipients, subject, body and attachments in an extension confirmation modal and require
+    explicit confirmation) → disable further edits in that compose box during a 5–10s
+    client-side Undo toast (re-enabling compose if Undo is clicked) → rewrite `From:` (and
+    run any optional MIME cleanup) → persist a `SENDING` record keyed by
+    `(draftId, messageId, outMessageId)` together with the prepared outbound MIME in
+    `chrome.storage.local` (requires `unlimitedStorage` if handling large attachments) →
+    `POST` raw MIME directly to **smtp2go** `https://api.smtp2go.com/v3/email/mime` or
+    **Forward Email** `https://api.forwardemail.net/v1/emails` (`raw`) → transition to
+    `SENT_UNFILED` → file the Sent copy from the persisted MIME via `messages.insert` (§4.7)
+    → call `drafts.delete`, close the compose view, and clear the persisted MIME from
+    `chrome.storage.local`.
+  - **Crash recovery:** on browser startup and via `chrome.alarms`, resume any `SENT_UNFILED`
+    record directly from its persisted MIME (finish `messages.insert` + `drafts.delete`
+    idempotently, then clear stored MIME); surface any interrupted `SENDING` record as
+    `UNCERTAIN` for user/provider-log check rather than auto-retrying submission (no
+    double-sends).
+- **Bounded compose improvements (optional, without replacing Gmail's compose box):**
+  keeping Gmail's compose dialog as the shell preserves Contacts autocomplete, Gemini, Drive
+  link permission prompts, attachments and cross-device draft sync for free. High-value
+  improvements stay bounded inside two places:
+  1. *Input helpers in the compose view:* smarter multi-address paste parsing (splitting
+     semicolons, newlines and `Last, First <addr>` lists cleanly into Gmail recipient chips)
+     and an optional Markdown-to-HTML render toggle.
+  2. *Outbound MIME normalization in the transformer:* because we already process raw MIME
+     from `drafts.get(format=raw)`, cleaning up `text/plain` wrapping/quoting and
+     quoted-printable/UTF-8 encoding is pure, testable code with zero compose-UI fragility.
+  Replacing Gmail's compose dialog wholesale is explicitly out of scope unless those bounded
+  improvements prove insufficient.
 - **Spike items:**
   - whether the InboxSDK draft ID equals the API draft ID (E3);
-  - whether InboxSDK exposes the saved draft's message ID, which lets the token request
-    name the version directly (step 3);
+  - whether InboxSDK exposes the saved draft's message ID, which lets the token request or
+    serverless check name the exact version directly;
   - how to force or await a save;
   - closing without resurrecting the deleted draft.
-- **Prior art:** Plume, an alpha extension that hands drafts to a local SMTP helper.
+- **Prior art:** **SendAs Bridge** (Nov 2026, direct browser → provider API including
+  smtp2go, zero backend, Bcc-to-self; Edge Add-ons only as of Dec 2026), **CustomFrom** (Nov
+  2026, same model, Resend/SES/Postmark/Mailgun), **MailBridge** (hosted cloud bridge), and
+  **Plume** (open-source alpha using a local native-messaging SMTP helper, plain text only).
 
 ### 4.10 Dispatch state machine
 

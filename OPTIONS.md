@@ -30,8 +30,11 @@ build-it-ourselves path in detail.
   any bug or outage means mail you never see (R7, Option 3).
 - **Test first, 15 minutes:** the Gmail Android app can still add non-Google IMAP/SMTP
   accounts. If one that points back at your own Gmail can send via smtp2go (Option 4, E2),
-  Android needs no code at all, and the Outbox shrinks to a web-only helper (note: it adds an
-  IMAP account inside the Gmail app, though not a second Google account).
+  Android needs no code at all, and desktop web needs **no backend server either** — either an
+  existing direct-API Gmail web extension (Option 5b, e.g. SendAs Bridge) or our own
+  serverless MV3 extension calling Gmail API + smtp2go/Forward Email raw-MIME HTTPS APIs
+  directly (Option 5a, [DESIGN.md §3](DESIGN.md#3-architecture)). (Note: Option 4 adds an IMAP
+  entry inside the Gmail Android app, though not a second Google account.)
 - **Zero-code off-Gmail path:** migrate mail to a custom-domain provider such as Fastmail
   (Option 10, [MIGRATE.md](MIGRATE.md)) or Forward Email IMAP (Option 9) while keeping your
   single consumer Google account (with `me@example.net` as an alternate email and
@@ -361,17 +364,56 @@ no build, paired with something for web.
 
 ### Option 5 — Gmail web browser extension
 
-**5a. Build:** an InboxSDK-based MV3 extension (MIT/Apache licence, actively maintained,
-v2.2.30 on 2026-10-08) that adds a "Send as" button and cancels Gmail's native send on domain
-threads (InboxSDK's `presending` hook) (doc). The extension doesn't send mail itself; it hands
-the draft ID to a backend. This is the web half of Option 2 and not much use without it.
+Once Google removes third-party "Send as" in January 2027, an extension can't send through
+Gmail's Send-as backend, and browser extensions can't open raw TCP/SMTP sockets. Instead, a
+Gmail web extension intercepts **Send** inside `mail.google.com` and submits the message
+directly to your outbound provider's **HTTPS API** (both **smtp2go** `POST /v3/email/mime`
+and **Forward Email** `POST /v1/emails` with `raw` accept raw RFC 5322 MIME over HTTPS)
+(doc).
 
-**5b. Buy:** MailBridge ($14/yr and up) offers an *early-access* extension that adds From
-choices to Gmail web and sends via the source mailbox's SMTP (reported, unverified). It is
-desktop only.
+**5a. Build (serverless MV3 extension, or paired with Option 2):** an InboxSDK-based MV3
+extension (MIT/Apache license, actively maintained, v2.2.30 on 2026-10-08) that adds a native
+**From** picker (auto-selected on reply from the thread's `To`/`Delivered-To`), intercepts
+Gmail's Send and `Ctrl/Cmd+Enter` via `presending`, offers a 5–10s client-side Undo window
+before transmitting, and fails safe by keeping the draft open on error (doc).
 
-Closest open-source prior art is Plume (alpha). It adds a "Send as" button that sends
-through a local helper and files a Sent copy via the Gmail API; plain text only (doc).
+- **Serverless mode (when Option 4 handles Android — no Cloud Run server needed):** the MV3
+  service worker uses your own personal GCP OAuth client (`chrome.identity.getAuthToken` on
+  Chrome, or `launchWebAuthFlow` + PKCE on any Chromium browser) to fetch authoritative raw
+  MIME via `drafts.get(format=raw)` (lossless HTML, attachments, inline images, and
+  `In-Reply-To`/`References`), rewrites `From:`, POSTs directly to smtp2go `/v3/email/mime` or
+  Forward Email `/v1/emails`, files the Sent copy via `messages.insert` ([DESIGN.md §4.7](DESIGN.md#47-sent-copies-special-handling)),
+  and calls `drafts.delete` (with `chrome.storage.local` + `chrome.alarms` recovery if the
+  browser exits mid-send). Zero backend infrastructure, $0/mo, zero third-party trust
+  ([DESIGN.md §3](DESIGN.md#3-architecture), [§4.9](DESIGN.md#49-gmail-web-extension-phase-3)).
+- **Server-backed mode (when Android needs full Option 2):** the same extension hands the
+  draft ID to our Cloud Run `/dispatch` endpoint instead and holds no Gmail OAuth tokens.
+- **Bounded compose & filter improvements vs full replacement:** keeping Gmail's compose box
+  as the shell preserves Contacts autocomplete, Gemini, Drive link permission checks,
+  attachments and cross-device draft sync for free, while still allowing low-risk wins:
+  smarter multi-address paste handling, an optional Markdown-to-HTML render pass, and clean
+  outbound MIME normalization (text wrapping, quoting, quoted-printable/UTF-8 encoding) inside
+  the MIME transformer before submission. Replacing Gmail's WYSIWYG compose dialog wholesale
+  is a much bigger rabbit hole — if Gmail's interactive editor is the real pain point, moving
+  home mail to Fastmail (Option 10) is more realistic than rebuilding a composer. Separately,
+  if Gmail's filter UI is also a frustration, managing native Gmail filters as code with
+  `gmailctl` ([FILTERING.md](FILTERING.md)) solves that without changing providers or
+  building a client.
+
+**5b. Buy / existing extensions (late 2026):**
+
+| Extension | Architecture | Providers | Pricing | Notes / trade-offs |
+|---|---|---|---|---|
+| **SendAs Bridge** (Nov 2026) | Direct browser → provider API; no backend server; no Gmail OAuth; Bcc-to-self + filter for Sent history | **smtp2go**, Resend, Brevo, SES, Mailgun, Postmark (no Forward Email) | Free (1 address) / $19 once (multi + catch-all) | Closest off-the-shelf match (doc). Currently listed on Microsoft Edge Add-ons only (not found on Chrome Web Store as of Dec 2026). Trade-offs: Bcc-only Sent copies (no real `SENT` label / reply-nudge clearing), DOM-scraping fragility for attachments/headers, and closed-source store auto-update trust on `mail.google.com` + your API key. |
+| **CustomFrom** (Nov 2026) | Direct browser → provider API; no backend server; no Gmail OAuth; Bcc-to-self | Resend, SES, Postmark, Mailgun | $15 once | Same trade-offs as SendAs Bridge, and **no smtp2go or Forward Email** (doc). |
+| **MailBridge** | Hosted cloud bridge storing encrypted SMTP credentials + Gmail API OAuth tokens | Any SMTP/IMAP | $14+/yr | Violates S4 (third-party server handles mail and credentials) (doc). |
+| **Plume** (open-source MIT) | MV3 extension + local native-messaging Python helper → SMTP | Apache relay (forkable) | Free | Alpha; plain-text only (no HTML or attachments); needs a local binary per OS (doc). |
+
+**Verdict:** desktop web only, so it pairs with **Option 4** on Android (pending E2). If E2
+passes, you choose between zero-code **SendAs Bridge** (accepting Bcc-only Sent copies and
+third-party extension trust) and building our **serverless MV3 extension** (~1–2 weekends,
+lossless MIME via `drafts.get(raw)`, real `SENT` filing, zero backend server, zero
+third-party trust).
 
 ### Option 6 — Gmail add-on (Apps Script)
 
@@ -458,8 +500,9 @@ of replies, collapsing your own list echoes, and reply nudges.
 | Option | Who files the copy | Lands in Gmail's Sent? | Matches what recipients got? |
 |---|---|---|---|
 | 0 / 0b @gmail.com | Gmail | ✓ | ✓ |
-| 2 mmail Outbox | mmail, at send time | ✓ if one of the strategies in [DESIGN.md §4.7](DESIGN.md#47-sent-copies-special-handling) works (E3b) | ✓, or From shows `me@gmail.com` under the fallback |
+| 2 mmail Outbox / 5a serverless extension | mmail, at send time | ✓ if one of the strategies in [DESIGN.md §4.7](DESIGN.md#47-sent-copies-special-handling) works (E3b) | ✓, or From shows `me@gmail.com` under the fallback |
 | 4 Gmail app IMAP identity | the app, via IMAP APPEND | maybe: it may create a "Sent" user label instead (E2); the Sent fixer can re-file those | ✓ |
+| 5b Direct-API extension (SendAs Bridge, CustomFrom) | Bcc to `me@gmail.com` + Gmail filter | ✗ arrives as incoming mail (labeled via filter; no real `SENT` label or nudge clearing) | ✓ |
 | 7 FairEmail / Thunderbird | the client, via IMAP APPEND | ✓ once pointed at `[Gmail]/Sent Mail` | ✓ |
 | 9 Domain mailbox at provider | the provider | ✗ only the provider's Sent, unless synced | ✓ |
 
@@ -471,7 +514,7 @@ them, ranked roughly by how close they stay to today.
 | # | Workflow | Android | Desktop web | Extra effort per domain email | Built from |
 |---|---|---|---|---|---|
 | B | **Draft then dispatch** | Gmail app → Bcc `send@` → back → tap notification (or back → Review → Send) | Gmail web → "Send as" button | +1 tap and a Bcc, or +2 taps | 2 (+5a) |
-| D | **Two-account Gmail app** | Gmail app, switch From to the IMAP identity | Thunderbird or Forward Email webmail for domain sends | +2 taps on Android; another app on desktop | 4 (+7) |
+| D | **Two-account Gmail app + web extension** | Gmail app, switch From to the IMAP identity | Gmail web → Option 5a serverless extension (or 5b SendAs Bridge; Thunderbird/webmail until then) | +2 taps on Android; 0 extra on desktop web | 4 + 5a/5b (or 7) |
 | E | **Domain on demand** | Gmail app sends as @gmail.com; FairEmail for the occasional domain send | Gmail web; Thunderbird or webmail for domain sends | 0 normally; switch apps when it matters | 0b + 7 |
 | F | **Gmail address, domain replies** | Gmail app as @gmail.com with Reply-To domain | same | 0 | 0 |
 | G | **Defer domain replies to the desk** | Star or label "reply-as-domain" on the phone | Batch replies in Thunderbird | Delay; batching | 7 |
@@ -479,15 +522,15 @@ them, ranked roughly by how close they stay to today.
 
 Notes:
 
-- **B and D combine.** If E2 passes, D covers Android natively and B's extension covers the
-  web. That's the likely end state.
+- **D + Option 5 needs no server at all.** If E2 passes, Option 4 covers Android natively and
+  a serverless MV3 extension (Option 5a) — or SendAs Bridge (Option 5b) — covers desktop web
+  directly over HTTPS APIs with zero backend infrastructure.
 - **E and F** are where you land if you build nothing. E keeps sender-matched systems working
   at the cost of an occasional app switch. F is the simplest, with the downsides in Option 0.
-- **D's desktop half** can be swapped for B's web extension later.
 - **Any workflow can be phased:**
   - **Now → January:** today's Send-as, frozen.
-  - **January → whenever B ships:** E or D.
-  - **Then:** B.
+  - **January → whenever 5a/B ships:** D (with Thunderbird or SendAs Bridge on web) or E.
+  - **Then:** D + 5a (if E2 passed) or B (if E2 failed).
 - **There is no "nothing changes" workflow.** Keeping today's exact Gmail UX requires Google
   Workspace (Option 1): a separate seat (1a/1b) splits your Google accounts (R1/R6), while
   converting your existing account in place (1c) loses Family Link and consumer Google
@@ -507,7 +550,8 @@ Notes:
 | 2 mmail Outbox | ~ (+1–2 taps) | ✓ (with ext) | ✓ | ✓ | ✓ | ✓ | medium | ~$0 | medium (our service, API quirks) |
 | 3 Relay (bought or built) | ✓ replies only | ✓ replies only | ✓ | ~ (leaks @gmail.com on new mail) | ✓ | ✗ | none / high ([RELAY.md](RELAY.md)) | $0–120/yr | **rejected for the plan: rewriter on the inbound path (R7); replies only** |
 | 4 Gmail app IMAP identity | ~ (+2 taps) | ✗ | ~ | ✓ | ✓ consumer / ~ Gmail | ✓ | none | $0 | **unknown until E2** (adds IMAP entry in Gmail app) |
-| 5 Extension alone | ✗ | ✓ | ~ | ✓ | ✓ | ✓ | low–medium | ~$0 | medium (Gmail DOM) |
+| 5a Serverless MV3 extension (build) | ✗ | ✓ | ~ (web ✓) | ✓ | ✓ | ✓ | low (~1–2 weekends) | $0 | medium (InboxSDK / Gmail UI; no server) |
+| 5b Direct-API extension (SendAs Bridge) | ✗ | ✓ | ~ (web ✓) | ✓ | ✓ consumer / ~ Sent (Bcc only) | ✓ | none | $0–19 once | medium (DOM scraping; closed-source store trust) |
 | 7 FairEmail + Thunderbird | ~ (2nd app) | ~ (desktop) | ✗ | ✓ | ✓ consumer / ✗ Gmail UI | ✓ | none | $0–small | low |
 | 8 Own client | ~ | ~ | ✗ | ✓ | ✓ consumer / ✗ Gmail UI | ✓ | very high | ~$0 | high |
 | 9 Domain IMAP in Gmail app | ✓ | ✗ | ~ (Android ✓, web ✗) | ✓ (with @gmail.com fwd) | ✓ consumer / ✗ Gmail mail features | ~ | none | $36/yr | low (adds IMAP entry in Gmail app) |
@@ -525,7 +569,8 @@ Notes:
    downsides really bite.
 3. **E2 — Gmail app IMAP identity test.** 15 minutes. If it passes, it's the interim
    Android path, with no code.
-4. **E3 — Gmail API spikes.** One or two evenings, to de-risk Option 2 before building it.
+4. **E3 — Gmail API spikes.** One or two evenings, to de-risk Option 2 or Option 5a before
+   building either.
 
 **Then:**
 
@@ -540,8 +585,10 @@ Do you need Gmail as your mail store/UI (Gemini in Gmail, Gmail spam, one web UI
 └─ yes → E2 passes (Gmail app sends via an "Other" IMAP account) and an extra IMAP entry in
          the Gmail app is acceptable?
          ├─ yes → Android: Option 4, native inside the Gmail app (workflow D).
-         │        Web: mmail in web-only mode — extension + small dispatch
-         │        endpoint; no draft watching, no notifications (DESIGN.md §3).
+         │        Web (zero backend server): Option 5a serverless MV3 extension (lossless
+         │        MIME via drafts.get(raw), real SENT filing, zero third-party trust;
+         │        DESIGN.md §3 & §4.9) — or Option 5b SendAs Bridge if zero-code beats
+         │        Bcc-only Sent copies and third-party trust.
          │        Until that ships: Thunderbird or Forward Email webmail.
          └─ no  → Android: full mmail Outbox with notifications (workflow B) — keeps a single
                   account in the Gmail app too.
@@ -555,12 +602,13 @@ Do you need Gmail as your mail store/UI (Gemini in Gmail, Gmail spam, one web UI
   Family Link and consumer Google services, violating R8), and relays (Option 3) are ruled
   out by R7.
 - Both off-Gmail providers (Options 9–10) and consumer-Gmail outbound workarounds (Options 2,
-  4, 7) satisfy R1, R6 and R8. The main trade-off is zero-code native custom-domain mail off
+  4, 5, 7) satisfy R1, R6 and R8. The main trade-off is zero-code native custom-domain mail off
   Gmail vs keeping Gmail's mail features (Gemini, spam filtering, one web UI with work).
-- If you stay on consumer Gmail, Option 4 is the least janky Android path if E2 passes and an
-  extra IMAP entry in the Gmail app is acceptable; the Outbox (Option 2) keeps a single
-  account in the Gmail app and makes the web feel native. Neither touches inbound mail; if
-  either fails, the draft stays in Gmail and Gmail's own Send still works.
+- If you stay on consumer Gmail, **run E2 first**. If Option 4 works on Android, you avoid
+  building and operating any cloud backend at all: desktop web can run purely in a browser
+  extension (Option 5a or 5b). If E2 fails, the Outbox (Option 2) keeps a single account in
+  the Gmail app and covers both Android and web. Neither touches inbound mail; if either
+  fails, the draft stays in Gmail and Gmail's own Send still works.
 
 ## 7. Experiments to run before January 2027
 
@@ -606,15 +654,19 @@ Google:
   [Schedule emails to send (9214606)](https://support.google.com/mail/answer/9214606)
 
 Vendors and projects:
-- [Forward Email FAQ (Send Mail As deprecation, webhooks, API)][fe-faq]
+- [Forward Email FAQ (Send Mail As deprecation, webhooks, API)][fe-faq],
+  [Forward Email REST API (`/v1/emails`, `raw`)](https://forwardemail.net/en/email-api)
 - [addy.io: sending from an alias](https://github.com/anonaddy/addy.io/blob/master/source/_articles/aliases/sending-email-from-an-alias.md),
   [SimpleLogin reverse alias](https://github.com/simple-login/documentation/blob/master/docs/getting-started/reverse-alias.md)
-- [smtp2go API features](https://developers.smtp2go.com/docs/api-features-guide),
+- [smtp2go API features (`/v3/email/mime`)](https://developers.smtp2go.com/docs/api-features-guide),
+  [smtp2go Send an Email](https://developers.smtp2go.com/docs/send-an-email),
   [smtp2go free plan limits](https://support.smtp2go.com/hc/en-gb/articles/223087947)
 - [FairEmail FAQ](https://github.com/M66B/FairEmail/blob/master/FAQ.md),
   [Thunderbird Android per-identity SMTP request #1117](https://github.com/thunderbird/thunderbird-android/issues/1117)
 - [InboxSDK docs](https://github.com/InboxSDK/inboxsdk-docs), [Plume](https://github.com/CalvinKirs/plume)
-- [MailBridge: Gmail Send As deprecated](https://mailbridge.app/posts/gmail-send-as-deprecated-january-2027/)
+- [SendAs Bridge (Edge Add-ons)](https://microsoftedge.microsoft.com/addons/detail/hfemmpjpbjhomgmnoekfgjnlplgonjlm),
+  [CustomFrom](https://steadytabs.com/customfrom),
+  [MailBridge: Gmail Send As deprecated](https://mailbridge.app/posts/gmail-send-as-deprecated-january-2027/)
 - [Cloudflare Email Service limits](https://developers.cloudflare.com/email-service/platform/limits/)
 
 Discussion:
