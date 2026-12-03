@@ -173,6 +173,9 @@ Should:
   address.
 - **S3** Low ongoing maintenance and cost.
 - **S4** No new party gets broad access to the mailbox.
+- **S5** Gmail-style keyboard shortcuts on desktop (near-must: `g i` to go to Inbox, `e`
+  archive, `j`/`k` navigate, `r`/`a`/`f` reply/all/forward, `c` compose, `/` search, `#`
+  delete) so muscle memory matches work Gmail.
 
 Nice to have:
 
@@ -491,11 +494,12 @@ dispatch.
   - **Shortwave, Superhuman, Mimestream:** ride on Gmail's own Send-as, so they lose
     third-party custom-domain sending in January 2027 (and Mimestream is macOS-only).
 - **Desktop:** **Thunderbird/Betterbird** have per-identity SMTP and per-identity Sent folder
-  (doc). eM Client doesn't.
+  (doc), though neither has Gmail-style keyboard shortcuts (`g i`, `e`, etc., **S5**) out of
+  the box without add-ons like `tbkeys-lite`. eM Client lacks per-identity SMTP.
 - **Web:** self-hosted **Roundcube** with the `identity_smtp` plugin (dated UI, fails R5).
 - **Pros:** $0, open-source, keeps Gmail as the store and spam filter, real Sent (**R9**),
   zero extra taps (**R10**), and pairs with Gmail web + Option 5a on desktop so desktop web
-  stays 100% identical to work Gmail.
+  stays 100% identical to work Gmail (including every Gmail keyboard shortcut, **S5**).
 - **Cons:** feels less Gmail-like than Fastmail or the Gmail app itself (IMAP folder model,
   no tabs or in-app Gemini), and IMAP IDLE push reliability on Android needs testing (**E5**).
 
@@ -550,9 +554,9 @@ are in [MIGRATE.md](MIGRATE.md).
 
 | Option | Price (2026) | Notes |
 |---|---|---|
-| **Fastmail** | ~$5–6/mo | Custom domain, wildcard send-as, Gmail import, two-way Google Calendar sync, clean WYSIWYG composer, **native FCM push** (instant 2FA codes), strong deliverability/reputation. **Closest non-Gmail UX to work Gmail (R5):** modern clean UI, optional **Labels mode** (tags + All Mail + Archive), conversation threading, customizable swipe-to-archive on Android, and mostly matching Gmail web keyboard shortcuts (`j`/`k`, `c`, `r`, `a`, `u`, `y`, `/`; `h` instead of `e`). Android app is a web-wrapper shell; verify feel and spam filtering in a 2-week trial ([MIGRATE.md](MIGRATE.md)). |
+| **Fastmail** | ~$5–6/mo | Custom domain, wildcard send-as, Gmail import, two-way Google Calendar sync, clean WYSIWYG composer, **native FCM push** (instant 2FA codes), strong deliverability/reputation. **Closest non-Gmail UX to work Gmail (R5/S5):** modern clean UI, optional **Labels mode** (tags + All Mail + Archive), conversation threading, customizable swipe-to-archive on Android, and close-but-not-identical web shortcuts (`j`/`k`, `c`, `r`, `a`, `f`, `u`, `y`, `/`, `z` match Gmail; differences: `g` opens a folder/label picker so Inbox is `g` `i` `Enter` instead of instant `g i`, archive-everywhere is `h` instead of `e`, moving to Trash is `d` while `#` only permanently deletes from Trash/Spam, and there is no built-in key remapping) (doc). Android app is a web-wrapper shell; verify feel and spam filtering in a 2-week trial ([MIGRATE.md](MIGRATE.md)). |
 | **Self-host** (Stalwart, Mox, Mailcow) | VPS + relay | **Fails R7:** residential IPs are blocklisted, new VPS IPs suffer cold reputation, port 25 is often blocked, and you own availability/on-call. |
-| Proton, Zoho, iCloud+, Purelymail, Migadu, MXroute | $10/yr–$5/mo | Viable stores. All satisfy R1/R6/R8/R9/R10 the same way (keeping one consumer Google account), lose Gmail-native mail features, and match work Gmail less closely than Fastmail (R5); verify spam/deliverability (R7) per provider. Proton has no IMAP on Android and limited body search. |
+| Proton, Zoho, iCloud+, Purelymail, Migadu, MXroute | $10/yr–$5/mo | Viable stores. All satisfy R1/R6/R8/R9/R10 the same way (keeping one consumer Google account), lose Gmail-native mail features, and match work Gmail less closely than Fastmail (R5); verify spam/deliverability (R7) per provider. Proton has Gmail-like web shortcuts (`g i`, `e`, `j`/`k`) but no IMAP on Android and limited body search. |
 | Microsoft 365 custom domain | — | No new custom domains since Nov 2023. |
 
 ### Cross-cutting: the Sent folder (R9)
@@ -732,7 +736,8 @@ Vendors and projects:
   [Forward Email REST API (`/v1/emails`, `raw`)](https://forwardemail.net/en/email-api),
   [Forward Email: Private Mail (Google Play)](https://play.google.com/store/apps/details?id=net.forwardemail.mail)
 - [Fastmail features (labels, custom swipes)](https://www.fastmail.help/hc/en-us/articles/360058753254-Fastmail-features),
-  [Fastmail mobile app](https://www.fastmail.help/hc/en-us/articles/360060590873-The-Fastmail-mobile-app)
+  [Fastmail mobile app](https://www.fastmail.help/hc/en-us/articles/360060590873-The-Fastmail-mobile-app),
+  [Fastmail keyboard shortcuts](https://www.fastmail.help/hc/en-us/articles/360058753534-Keyboard-shortcuts)
 - [addy.io: sending from an alias](https://github.com/anonaddy/addy.io/blob/master/source/_articles/aliases/sending-email-from-an-alias.md),
   [SimpleLogin reverse alias](https://github.com/simple-login/documentation/blob/master/docs/getting-started/reverse-alias.md)
 - [smtp2go API features (`/v3/email/mime`)](https://developers.smtp2go.com/docs/api-features-guide),
