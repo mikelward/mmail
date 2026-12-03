@@ -4,7 +4,7 @@ Status: exploratory, 2026-10-26. **Not part of the January plan** ([OPTIONS.md](
 [DESIGN.md](DESIGN.md)). This covers better filtering for the personal account
 `me@gmail.com`: what Gmail's own filters can do when managed as code, and a **watcher** that
 sits on top of Gmail after delivery and labels, archives or trashes mail. Political mail is
-the worked example. Read it against OPTIONS.md **R7**: nothing invasive on a critical path.
+the worked example. Read it against OPTIONS.md **S1**: nothing invasive on a critical path.
 
 ## TL;DR
 
@@ -14,7 +14,7 @@ the worked example. Read it against OPTIONS.md **R7**: nothing invasive on a cri
   - **Layer 1:** a watcher on mmail's change feed (DESIGN.md §4.2) for what filters can't
     express: time, your history with a sender, any header, per-alias state.
 - **The watcher stays off the inbound path.** It acts after Gmail has delivered the mail, so
-  if it's down, mail stays in the Inbox unsorted (R7).
+  if it's down, mail stays in the Inbox unsorted (S1).
 - **Political mail** carries legally required footers ("Paid for by …", the FEC "best
   efforts" notice). These make a high-precision native filter whose matches go to Trash.
   Keyword rules ("Trump", "Republican") go to a review label, not Trash. This needs no mmail
@@ -115,7 +115,7 @@ forward-email=/^(.+)$/:me+$1@gmail.com
 - Mail to `amazon@example.net` arrives with `Delivered-To: me+amazon@gmail.com`. Then
   `deliveredto:me+amazon@gmail.com` matches even list mail and Bcc'd mail, where the alias
   isn't in `To`.
-- It's a forwarding-address change at the provider, not a rewriter on the path (R7).
+- It's a forwarding-address change at the provider, not a rewriter on the path (S1).
 - **Check first (F1):**
   - exact aliases, especially the arming address `send@` (DESIGN.md §4.3), still win over
     the regex;
@@ -291,7 +291,7 @@ local politicalWords = {
 ```
 
 - **"Drop" means Trash.** It's recoverable for 30 days and searchable with
-  `in:trash label:political/solicitation`. That's what R7 allows for background tidying.
+  `in:trash label:political/solicitation`. That's what S1 allows for background tidying.
 - **The keyword rule needs a bulk signal** (`has: 'unsubscribe'`), so a friend writing about
   politics isn't caught. gmailctl tests skip raw `query` filters, so test that rule by hand
   (F4).

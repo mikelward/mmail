@@ -19,34 +19,29 @@ build-it-ourselves path in detail.
   [WORKSPACE.md](WORKSPACE.md)) avoids the split, but turns off Family Link and consumer-only
   Google services (Family groups, Google One/AI Pro, YouTube Premium, Fitbit, Android backup),
   violating R8.
-- **Recommended (if staying on consumer Gmail): build a small personal service, "mmail
-  Outbox".** You keep composing in the Gmail apps, including Gemini, but instead of pressing
-  Gmail's *Send* you leave the draft and tap a notification such as "Send as me@example.net".
-  The service sends the draft through smtp2go or forwardemail and files a Sent copy back into
-  the Gmail thread. Gmail stays the store, the Gmail apps stay the UI, and work and home share
-  one interface.
-- **Ruled out: reverse-alias relays** (addy.io, SimpleLogin, or our own). They'd give
-  zero-tap replies, but only by putting a rewriter in the path of every incoming email, so
-  any bug or outage means mail you never see (R7, Option 3).
-- **Test first, 15 minutes:** the Gmail Android app can still add non-Google IMAP/SMTP
-  accounts. If one that points back at your own Gmail can send via smtp2go (Option 4, E2),
-  Android needs no code at all, and desktop web needs **no backend server either** — either an
-  existing direct-API Gmail web extension (Option 5b, e.g. SendAs Bridge) or our own
-  serverless MV3 extension calling Gmail API + smtp2go/Forward Email raw-MIME HTTPS APIs
-  directly (Option 5a, [DESIGN.md §3](DESIGN.md#3-architecture)). (Note: Option 4 adds an IMAP
-  entry inside the Gmail Android app, though not a second Google account.)
-- **Zero-code off-Gmail path:** migrate mail to a custom-domain provider such as Fastmail
-  (Option 10, [MIGRATE.md](MIGRATE.md)) or Forward Email IMAP (Option 9) while keeping your
-  single consumer Google account (with `me@example.net` as an alternate email and
-  `me@gmail.com` forwarding in). That keeps one public identity and one consumer Google
-  account (R1/R6/R8), at the cost of losing Gmail's mail features and having two UIs on
-  desktop web (R5).
-- **Free fallback (gives up R1):** send from @gmail.com, optionally with Reply-To set to the
-  domain address, plus a small exception path for the services that require the registered
-  address. Option 0 below covers what that looks like and what it costs you.
-- **Not recommended:** building a full mail client or self-hosting mail. Work is Gmail anyway,
-  so building a client makes the "one interface" goal worse, and self-hosting adds ops burden
-  without solving it.
+- **No single option satisfies every Must on Android.** Desktop web *can* satisfy every Must
+  via our serverless MV3 extension (Option 5a: zero extra clicks R10, real Sent/threading R9,
+  Gmail web UI R5, clean provider reputation R7, one consumer Google account R1/R6/R8). On
+  Android, Google's Gmail app drops third-party Send-as and doesn't support extensions, so
+  you have to bend **one** Must:
+  - **Bend R5 (separate app for home mail on Android):** **FairEmail** over Gmail (Option 7,
+    $0 — keeps Gmail store, spam filtering, IDLE push R7, real Sent R9, zero extra taps R10)
+    or **Fastmail** (Option 10, ~$60/yr — native custom-domain mail on Android and web, better
+    composer, instant push R7, real Sent R9, zero extra taps R10, one consumer Google account
+    R1/R6/R8).
+  - **Bend R10 (extra taps) or R7 (fast push):** **Option 4** (Gmail Android app IMAP
+    identity — test first in 15 min via E2: +2 taps switching From in the Google-account view,
+    or 0 taps inside the IMAP view with 15-min polling instead of instant push) or **Option 2
+    (mmail Outbox)** (+1–2 taps + Bcc `send@`, failing R10).
+- **Ruled out: reverse-alias relays** (addy.io, SimpleLogin, or our own) and **self-hosting**.
+  Relays break original DKIM, weaken Gmail spam filtering, add a relay hop (hurting R7
+  deliverability/availability and S1), and fail R10 on brand-new recipients. Self-hosting
+  fails R7 (IP reputation/blocklists, availability).
+- **Ruled out on web: Bcc-only extensions (SendAs Bridge, CustomFrom).** They only Bcc
+  `me@gmail.com` rather than filing into Gmail's real `Sent` (`SENT` label), failing R9.
+- **Free fallback (gives up R1 & R2):** send from @gmail.com, optionally with Reply-To set to
+  the domain address, plus a small exception path for services that check the sender address.
+  Option 0 below covers what that looks like and what it costs you.
 
 Placeholders used throughout: `me@gmail.com` is the primary Gmail account; `me@example.net`
 is the custom-domain address (and `*@example.net` its other aliases).
@@ -127,32 +122,40 @@ Must:
   in-place conversion where one account keeps both addresses). No *second* Google account,
   Workspace tenant or Cloud Identity tenant may claim `example.net` alongside
   `me@gmail.com`, or people share with two "you"s and the Google identity splits.
-- **R7** Nothing invasive on a critical path.
-  - Inbound mail never passes through anything we build or a third party rewrites: Forward
-    Email forwards straight into Gmail, as today.
-  - On the outbound side, a failure must be visible and safe: the draft stays in Gmail, you
-    get told, and Gmail's own Send still works.
-  - Background tidying of your own sent copies, like the optional Sent fixer (DESIGN.md
-    §4.7), is allowed only if it is opt-in, narrowly matched, off the critical path and
-    recoverable: Trash, never hard delete.
+- **R7** Fast, reliable, high-availability delivery (inbound and outbound). Mail must arrive
+  and send promptly with high availability, and nothing in the setup may risk deliverability
+  — no spam-filter blocks, sender-reputation damage, shared/residential IP blocklists, broken
+  SPF/DKIM/DMARC, or fragile relays that drop or delay mail.
 - **R8** A single personal Google account on the phone, and it must support Family Link and
   consumer Google services (Family groups, Google One/AI Pro, YouTube Premium, Play, Fitbit,
   Android backup). Together with R1/R6, this rules out Google Workspace even via in-place
   conversion (Option 1c).
+- **R9** Replies stay in the right thread, and sent copies are visible in Sent and searchable
+  (in Gmail — Sent, search, Gemini — when Gmail is the mail store).
+- **R10** Zero extra taps compared with today, after initial setup.
+
+*Note on tension:* after January 2027, **no option satisfies R5, R7, R8, R9 and R10 all at
+once on Android**, because the Gmail Android app removes third-party Send-as and doesn't
+support extensions. Every Android choice trades off one of them (see §5–§6).
 
 Should:
 
-- **S1** Replies stay in the right Gmail thread, and sent copies are visible in Gmail (Sent,
-  search, Gemini).
+- **S1** Nothing invasive on a critical path.
+  - Ideally inbound mail isn't rewritten by anything we build or a third party: Forward Email
+    forwards straight into Gmail, as today.
+  - On the outbound side, a failure should be visible and safe: the draft stays in Gmail, you
+    get told, and Gmail's own Send still works.
+  - Background tidying of your own sent copies, like the optional Sent fixer (DESIGN.md
+    §4.7), is opt-in, narrowly matched, off the critical path and recoverable: Trash, never
+    hard delete.
 - **S2** Picks the right domain identity automatically when replying to mail sent to a domain
   address.
-- **S3** Low ongoing maintenance and cost; no single point of failure that silently drops mail.
+- **S3** Low ongoing maintenance and cost.
 - **S4** No new party gets broad access to the mailbox.
 
 Nice to have:
 
-- **N1** Zero extra taps compared with today.
-- **N2** Works for brand-new recipients, not just replies.
+- **N1** Works for brand-new recipients, not just replies.
 
 ## 3. The options
 
@@ -288,7 +291,7 @@ The build-our-own option; full design in [DESIGN.md](DESIGN.md).
   - The domain identity is picked automatically from the thread.
   - Needs only narrow Gmail scopes (drafts, metadata, insert).
 - **Cons:**
-  - One extra tap.
+  - **Fails R10 on Android:** requires a Bcc plus 1–2 extra taps on every domain email.
   - Hitting Gmail's own Send by habit sends from `me@gmail.com`. The web guard prevents
     this; Android can only warn after the fact. Gmail's Undo Send lasts about 5 seconds
     on Android, usually too short for a warning to arrive while you can still undo
@@ -296,7 +299,8 @@ The build-our-own option; full design in [DESIGN.md](DESIGN.md).
   - You run a small service: Cloud Run plus Pub/Sub, effectively free.
   - Needs a personal OAuth client with restricted scopes, published "In production" but
     unverified, since "Testing" tokens expire after 7 days (doc).
-  - Some API behaviours need confirming (§7, E3).
+  - Some API behaviors need confirming (§7, E3), especially that Sent copies still satisfy R9
+    after January 2027.
 - **Effort:** a usable Android loop in roughly 2–3 weekends; the web extension about 1–2 more.
 
 ### Option 3 — Reverse-alias relay: rejected
@@ -309,24 +313,25 @@ webhooks.
 2. Gmail's normal Reply goes to that address.
 3. The relay swaps in `From: me@example.net` and sends it on.
 
-It's the only option with zero extra taps, **but only for Reply and Reply-all.** When you
-type a recipient in To: (or forward to someone new), Gmail delivers straight from Google to
-that person's server, and no relay is in the path. You'd have to type an encoded address
-like `bob=example.org@r.example.net`, or pick it from autocomplete next to the real one. So a
-relay can only ever be an add-on to Option 4 or the Outbox, never a replacement.
+It gives zero extra taps **only for Reply and Reply-all.** When you type a recipient in To:
+(or forward to someone new), Gmail delivers straight from Google to that person's server,
+and no relay is in the path. You'd have to type an encoded address like
+`bob=example.org@r.example.net`, or pick it from autocomplete next to the real one (failing
+R10 and N1 for new recipients). So a relay can only ever be an add-on, never a replacement.
 
-**Rejected for the plan because it violates R7.** Every incoming email has to pass through the rewriter
-before Gmail sees it. A bug, outage, misjudged authentication check or vendor problem means
-mail that silently never arrives. It also:
+**Rejected for the plan because it hurts R7 (and violates S1).** Every incoming email has to
+pass through the rewriter before Gmail sees it. A bug, outage, misjudged authentication
+check, shared relay IP reputation issue or vendor problem delays or drops mail, and rewriting
+inbound `From:` breaks the original sender's DKIM and weakens Gmail's spam filtering. It
+also:
 
-- weakens Gmail's spam filtering, because the original sender's DKIM no longer verifies;
 - breaks sender photos and unsubscribe;
 - fills autocomplete with relay addresses;
 - still leaks `me@gmail.com` whenever you type someone's real address.
 
 **Possible side project:** running our own MX and rewriter (keeping smtp2go for outbound,
-with Forward Email as a fail-open backup MX) could plausibly meet R7. It is written up in
-[RELAY.md](RELAY.md): topologies, fail-open rules, anti-spam, bounces and observability.
+with Forward Email as a fail-open backup MX) could mitigate availability risk, though it
+still weakens inbound DKIM/spam checks. Written up in [RELAY.md](RELAY.md).
 
 ### Option 4 — Gmail Android app: domain identity as an "Other" IMAP account
 
@@ -338,29 +343,33 @@ Use the Gmail app's still-supported third-party account feature.
 2. Incoming: `imap.gmail.com` with `me@gmail.com` and an app password. This logs back in to
    your own Gmail.
 3. Outgoing: `mail.smtp2go.com:587` (or Forward Email SMTP).
-4. Set sync to *Never* and turn notifications off. The account then exists only as a sending
-   identity.
+4. Choose how you use it:
+   - **Sending-only mode (sync = Never, notifications = Off):** reply inside the Google
+     account, switch *From* to `me@example.net`, then Send. Keeps instant push (R7) and
+     Gmail tabs/Gemini, but adds **+2 extra taps** on every reply (fails **R10**).
+   - **Primary-view mode (sync = On):** read and reply inside the IMAP account itself.
+     Defaults to `From: me@example.net` (**0 extra taps, satisfies R10**) and keeps
+     server-side Gmail spam filtering, **but** Gmail Android polls IMAP on a timer (15-min
+     minimum, no instant push — hurts **R7** fast delivery) and loses Gmail tabs and Gemini.
 
-**Day to day:** reply in the Gmail account, switch *From* to `me@example.net`, then Send.
-
-**Pros:** no code and no server. If it works, it's native Android sending with Gemini-written
-drafts.
+**Pros:** no code and no server; stays inside the Gmail Android app (R5).
 
 **Cons and unknowns (all untested):**
 
 - The app may refuse `imap.gmail.com` in an "Other" account. No reports of refusal were
   found.
-- The From switch may not work across accounts on a reply.
-- The sent copy may land in a new "Sent" label rather than Gmail's real Sent Mail: AOSP
-  Email, the app's ancestor, looks for a folder literally named "Sent" (reported). If so, the
-  optional Sent fixer (DESIGN.md §4.7) can re-file those copies. If the app saves no copy at
-  all, nothing can.
+- The From switch may not work across accounts on a reply (affects sending-only mode).
+- **Sent copies (R9):** the copy may land in a new "Sent" label rather than Gmail's real Sent
+  Mail: AOSP Email, the app's ancestor, looks for a folder literally named "Sent" (reported).
+  If so, the optional Sent fixer (DESIGN.md §4.7) can re-file those copies. If the app saves
+  no copy at all, Option 4 fails **R9**.
 - A duplicate account sits in the account switcher.
 - App passwords are unavailable with Advanced Protection.
 - Android only; web needs something else.
 
-**Verdict:** a 15-minute experiment (§7, E2). If it passes, it can be the Android answer with
-no build, paired with something for web.
+**Verdict:** a 15-minute experiment (§7, E2) to test both modes and check where Sent copies
+land (R9). Note that even if E2 passes, Option 4 forces a trade-off between R10 (+2 taps in
+sending-only mode) and R7 (15-min polling in primary-view mode).
 
 ### Option 5 — Gmail web browser extension
 
@@ -374,18 +383,21 @@ and **Forward Email** `POST /v1/emails` with `raw` accept raw RFC 5322 MIME over
 **5a. Build (serverless MV3 extension, or paired with Option 2):** an InboxSDK-based MV3
 extension (MIT/Apache license, actively maintained, v2.2.30 on 2026-10-08) that adds a native
 **From** picker (auto-selected on reply from the thread's `To`/`Delivered-To`), intercepts
-Gmail's Send and `Ctrl/Cmd+Enter` via `presending`, offers a 5–10s client-side Undo window
-before transmitting, and fails safe by keeping the draft open on error (doc).
+Gmail's Send and `Ctrl/Cmd+Enter` via `presending` (**zero extra clicks, satisfies R10**),
+offers a 5–10s client-side Undo window before transmitting, and fails safe by keeping the
+draft open on error (S1) (doc).
 
-- **Serverless mode (when Option 4 handles Android — no Cloud Run server needed):** the MV3
-  service worker uses your own personal GCP OAuth client (`chrome.identity.getAuthToken` on
-  Chrome, or `launchWebAuthFlow` + PKCE on any Chromium browser) to fetch authoritative raw
-  MIME via `drafts.get(format=raw)` (lossless HTML, attachments, inline images, and
+- **Serverless mode (when Android doesn't need the Option 2 server):** the MV3 service worker
+  uses your own personal GCP OAuth client (`chrome.identity.getAuthToken` on Chrome, or
+  `launchWebAuthFlow` + PKCE on any Chromium browser) to fetch authoritative raw MIME via
+  `drafts.get(format=raw)` (lossless HTML, attachments, inline images, and
   `In-Reply-To`/`References`), rewrites `From:`, POSTs directly to smtp2go `/v3/email/mime` or
-  Forward Email `/v1/emails`, files the Sent copy via `messages.insert` ([DESIGN.md §4.7](DESIGN.md#47-sent-copies-special-handling)),
-  and calls `drafts.delete` (with `chrome.storage.local` + `chrome.alarms` recovery if the
-  browser exits mid-send). Zero backend infrastructure, $0/mo, zero third-party trust
-  ([DESIGN.md §3](DESIGN.md#3-architecture), [§4.9](DESIGN.md#49-gmail-web-extension-phase-3)).
+  Forward Email `/v1/emails`, files the Sent copy via `messages.insert` (satisfying **R9** if
+  E3b confirms `SENT`; [DESIGN.md §4.7](DESIGN.md#47-sent-copies-special-handling)), and calls
+  `drafts.delete` (with `chrome.storage.local` + `chrome.alarms` recovery if the browser exits
+  mid-send). Zero backend infrastructure, $0/mo, zero third-party trust, satisfies **every
+  Must on desktop web** ([DESIGN.md §3](DESIGN.md#3-architecture),
+  [§4.9](DESIGN.md#49-gmail-web-extension-phase-3)).
 - **Server-backed mode (when Android needs full Option 2):** the same extension hands the
   draft ID to our Cloud Run `/dispatch` endpoint instead and holds no Gmail OAuth tokens.
 - **Bounded compose & filter improvements vs full replacement:** keeping Gmail's compose box
@@ -404,16 +416,14 @@ before transmitting, and fails safe by keeping the draft open on error (doc).
 
 | Extension | Architecture | Providers | Pricing | Notes / trade-offs |
 |---|---|---|---|---|
-| **SendAs Bridge** (Nov 2026) | Direct browser → provider API; no backend server; no Gmail OAuth; Bcc-to-self + filter for Sent history | **smtp2go**, Resend, Brevo, SES, Mailgun, Postmark (no Forward Email) | Free (1 address) / $19 once (multi + catch-all) | Closest off-the-shelf match (doc). Currently listed on Microsoft Edge Add-ons only (not found on Chrome Web Store as of Dec 2026). Trade-offs: Bcc-only Sent copies (no real `SENT` label / reply-nudge clearing), DOM-scraping fragility for attachments/headers, and closed-source store auto-update trust on `mail.google.com` + your API key. |
-| **CustomFrom** (Nov 2026) | Direct browser → provider API; no backend server; no Gmail OAuth; Bcc-to-self | Resend, SES, Postmark, Mailgun | $15 once | Same trade-offs as SendAs Bridge, and **no smtp2go or Forward Email** (doc). |
-| **MailBridge** | Hosted cloud bridge storing encrypted SMTP credentials + Gmail API OAuth tokens | Any SMTP/IMAP | $14+/yr | Violates S4 (third-party server handles mail and credentials) (doc). |
+| **SendAs Bridge** (Nov 2026) | Direct browser → provider API; no backend server; no Gmail OAuth; Bcc-to-self + filter for Sent history | **smtp2go**, Resend, Brevo, SES, Mailgun, Postmark (no Forward Email) | Free (1 address) / $19 once (multi + catch-all) | Closest off-the-shelf match (doc), currently listed on Microsoft Edge Add-ons only (not found on Chrome Web Store as of Dec 2026). **Fails R9:** Bcc-only copies don't land in Gmail's real `Sent` (`SENT` label) or clear reply nudges. Also carries DOM-scraping fragility and closed-source store auto-update trust on `mail.google.com` + API key. |
+| **CustomFrom** (Nov 2026) | Direct browser → provider API; no backend server; no Gmail OAuth; Bcc-to-self | Resend, SES, Postmark, Mailgun | $15 once | **Fails R9** (Bcc-only), and **no smtp2go or Forward Email** (doc). |
+| **MailBridge** | Hosted cloud bridge storing encrypted SMTP credentials + Gmail API OAuth tokens | Any SMTP/IMAP | $14+/yr | Violates S4 (third-party server handles mail and credentials) and adds a third-party reliability dependency (R7) (doc). |
 | **Plume** (open-source MIT) | MV3 extension + local native-messaging Python helper → SMTP | Apache relay (forkable) | Free | Alpha; plain-text only (no HTML or attachments); needs a local binary per OS (doc). |
 
-**Verdict:** desktop web only, so it pairs with **Option 4** on Android (pending E2). If E2
-passes, you choose between zero-code **SendAs Bridge** (accepting Bcc-only Sent copies and
-third-party extension trust) and building our **serverless MV3 extension** (~1–2 weekends,
-lossless MIME via `drafts.get(raw)`, real `SENT` filing, zero backend server, zero
-third-party trust).
+**Verdict:** **5a (serverless MV3 extension)** satisfies every Must on desktop web (including
+R9 Sent copies and R10 zero extra clicks), with no backend server. **5b (SendAs Bridge /
+CustomFrom)** fails R9 because Bcc-to-self doesn't put copies in Gmail's real Sent.
 
 ### Option 6 — Gmail add-on (Apps Script)
 
@@ -424,22 +434,25 @@ dispatch.
 
 ### Option 7 — Third-party client over the Gmail store
 
-- **Android:** **FairEmail** supports Gmail OAuth with per-identity SMTP. It picks the
-  identity that matches on reply, files sent copies into Gmail's Sent itself when the provider
-  doesn't, threads by headers, shows labels as folders, and is actively maintained (doc).
-  Thunderbird for Android has no per-identity SMTP; the workaround is a second account.
-  Aqua Mail has per-identity SMTP (doc).
+- **Android:** **FairEmail** supports Gmail OAuth with per-identity SMTP and IMAP IDLE push
+  (fast delivery, R7). It picks the identity that matches on reply with **zero extra taps
+  (R10)**, files sent copies into `[Gmail]/Sent Mail` (satisfying **R9**), threads by
+  headers, shows labels as folders, and is actively maintained (doc). Thunderbird for Android
+  has no per-identity SMTP; the workaround is a second account. Aqua Mail has per-identity
+  SMTP (doc).
 - **Desktop:** **Thunderbird/Betterbird** have per-identity SMTP and per-identity Sent folder
   (doc). eM Client can't.
 - **Web:** self-hosted **Roundcube** with the `identity_smtp` plugin.
 - **Lose Send-as in January 2027:** Mimestream, Superhuman, Shortwave and Spark, which ride
   on Gmail's own Send-as.
-- **Pros:** off the shelf and robust. FairEmail is the best "works next week" stopgap for
-  Android.
-- **Cons:** a second UI for home mail. Work mail stays in the Gmail app, which violates R5. No
-  Gemini, and Gmail's smart features are absent.
+- **Pros:** off the shelf, $0, and satisfies every Must except R5 (keeps Gmail as the store
+  and spam filter, IDLE push R7, real Sent R9, zero extra taps R10). Pair FairEmail on
+  Android with Gmail web + Option 5a on desktop to keep R5 on desktop web.
+- **Cons:** a second app for home mail on Android (work stays in the Gmail app, violating
+  R5). No in-app Gemini or Gmail smart features inside FairEmail.
 
-**Verdict:** the interim and exception path, not the destination.
+**Verdict:** the strongest zero-code Android option if you want **R7 (fast push) + R9 (real
+Sent) + R10 (zero extra taps)** while keeping Gmail as the store, trading off R5 on Android.
 
 ### Option 8 — Build our own mail client
 
@@ -485,52 +498,52 @@ and the loop-free shadow-archive setup are in [MIGRATE.md](MIGRATE.md).
 
 | Option | Price (2026) | Notes |
 |---|---|---|
-| **Fastmail** | ~$5–6/mo | Custom domain, wildcard send-as, Gmail import, two-way Google Calendar sync. No AI; an MCP server for external AI tools. Decent Android app (or add via IMAP in the Gmail Android app). Satisfies R1/R6/R8; fails R5 on desktop web (two UIs vs work Gmail). |
-| **Self-host** (Stalwart, Mox, Mailcow) | VPS + relay | Software is mature. Residential IPs are blocklisted and port 25 is blocked, so outbound needs a relay anyway. You become the on-call. Solves nothing Option 2 or Fastmail doesn't. |
-| Proton, Zoho, iCloud+, Purelymail, Migadu, MXroute | $10/yr–$5/mo | Viable stores. All satisfy R1/R6/R8 the same way (keeping one consumer Google account), and all fail R5 on web and lose Gmail-native mail features. Proton has no IMAP on Android, so it can't be added to the Gmail app at all. |
+| **Fastmail** | ~$5–6/mo | Custom domain, wildcard send-as, Gmail import, two-way Google Calendar sync, clean WYSIWYG composer, instant push, strong deliverability/reputation. Satisfies **every Must except R5** (R1/R2/R3/R4/R6/R7/R8/R9/R10), though spam filtering may trail Gmail slightly ([MIGRATE.md](MIGRATE.md)). |
+| **Self-host** (Stalwart, Mox, Mailcow) | VPS + relay | **Fails R7:** residential IPs are blocklisted, new VPS IPs suffer cold reputation, port 25 is often blocked, and you own availability/on-call. |
+| Proton, Zoho, iCloud+, Purelymail, Migadu, MXroute | $10/yr–$5/mo | Viable stores. All satisfy R1/R6/R8/R9/R10 the same way (keeping one consumer Google account), fail R5 on web, and lose Gmail-native mail features; verify spam/deliverability (R7) per provider. Proton has no IMAP on Android, so it can't be added to the Gmail app at all. |
 | Microsoft 365 custom domain | — | No new custom domains since Nov 2023. |
 
-### Cross-cutting: the Sent folder
+### Cross-cutting: the Sent folder (R9)
 
-Every path except Gmail's own Send has to get the copy into Gmail itself. `SENT` is a
-system label that can only be set when a message is created, never added later, so how each
-option files its copy matters. Several Gmail features depend on it: the Sent view, threading
-of replies, collapsing your own list echoes, and reply nudges.
+Every path except Gmail's own Send (or moving to another full mail store like Fastmail) has
+to get the copy into Gmail's real Sent. `SENT` is a system label that can only be set when a
+message is created, never added later, so how each option files its copy decides whether it
+meets **R9**. Several Gmail features depend on it: the Sent view, threading of replies,
+collapsing your own list echoes, and reply nudges.
 
-| Option | Who files the copy | Lands in Gmail's Sent? | Matches what recipients got? |
+| Option | Who files the copy | Meets R9 (real Sent & threading)? | Matches what recipients got? |
 |---|---|---|---|
 | 0 / 0b @gmail.com | Gmail | ✓ | ✓ |
 | 2 mmail Outbox / 5a serverless extension | mmail, at send time | ✓ if one of the strategies in [DESIGN.md §4.7](DESIGN.md#47-sent-copies-special-handling) works (E3b) | ✓, or From shows `me@gmail.com` under the fallback |
-| 4 Gmail app IMAP identity | the app, via IMAP APPEND | maybe: it may create a "Sent" user label instead (E2); the Sent fixer can re-file those | ✓ |
-| 5b Direct-API extension (SendAs Bridge, CustomFrom) | Bcc to `me@gmail.com` + Gmail filter | ✗ arrives as incoming mail (labeled via filter; no real `SENT` label or nudge clearing) | ✓ |
+| 4 Gmail app IMAP identity | the app, via IMAP APPEND | maybe: may create a "Sent" user label instead (E2; Sent fixer can re-file); **fails R9** if no copy is saved | ✓ |
+| 5b Direct-API extension (SendAs Bridge, CustomFrom) | Bcc to `me@gmail.com` + Gmail filter | **✗ fails R9** — arrives as incoming mail (no `SENT` label or nudge clearing) | ✓ |
 | 7 FairEmail / Thunderbird | the client, via IMAP APPEND | ✓ once pointed at `[Gmail]/Sent Mail` | ✓ |
-| 9 Domain mailbox at provider | the provider | ✗ only the provider's Sent, unless synced | ✓ |
+| 9 / 10 Off-Gmail provider (Forward Email IMAP, Fastmail) | the provider | ✓ in the provider's own Sent & threads (✗ in Gmail's `SENT`, even with a shadow archive) | ✓ |
 
 ## 4. Alternative workflows
 
 The options above are building blocks. These are complete day-to-day workflows built from
 them, ranked roughly by how close they stay to today.
 
-| # | Workflow | Android | Desktop web | Extra effort per domain email | Built from |
+| # | Workflow | Android | Desktop web | Extra effort per domain email (R10) | Built from |
 |---|---|---|---|---|---|
-| B | **Draft then dispatch** | Gmail app → Bcc `send@` → back → tap notification (or back → Review → Send) | Gmail web → "Send as" button | +1 tap and a Bcc, or +2 taps | 2 (+5a) |
-| D | **Two-account Gmail app + web extension** | Gmail app, switch From to the IMAP identity | Gmail web → Option 5a serverless extension (or 5b SendAs Bridge; Thunderbird/webmail until then) | +2 taps on Android; 0 extra on desktop web | 4 + 5a/5b (or 7) |
-| E | **Domain on demand** | Gmail app sends as @gmail.com; FairEmail for the occasional domain send | Gmail web; Thunderbird or webmail for domain sends | 0 normally; switch apps when it matters | 0b + 7 |
-| F | **Gmail address, domain replies** | Gmail app as @gmail.com with Reply-To domain | same | 0 | 0 |
-| G | **Defer domain replies to the desk** | Star or label "reply-as-domain" on the phone | Batch replies in Thunderbird | Delay; batching | 7 |
-| H | **Separate home client** | FairEmail for all home mail; Gmail app for work | Thunderbird for home; Gmail web for work | Two UIs | 7 |
+| A | **FairEmail on Android + Gmail web extension** | FairEmail over Gmail (IDLE push, per-identity SMTP, `[Gmail]/Sent Mail`) | Gmail web → Option 5a serverless extension | **0** (bends R5 on Android only) | 7 + 5a |
+| B | **Draft then dispatch** | Gmail app → Bcc `send@` → back → tap notification (or back → Review → Send) | Gmail web → Option 5a extension | +1 tap and a Bcc, or +2 taps (**fails R10**) | 2 (+5a) |
+| C | **Move home mail to Fastmail** | Fastmail app (native push, native custom-domain send) | Fastmail web (native composer, optional loop-free Gmail shadow archive) | **0** (bends R5 on Android & web) | 10 |
+| D | **Two-account Gmail app + web extension** | Gmail app IMAP identity (sending-only = +2 taps; primary-view = 0 taps, 15-min polling) | Gmail web → Option 5a serverless extension (Thunderbird/webmail until then) | +2 taps on Android (or 0 taps with polling); **0** on desktop web | 4 + 5a (or 7) |
+| E | **Domain on demand** | Gmail app sends as @gmail.com; FairEmail for the occasional domain send | Gmail web; Thunderbird or webmail for domain sends | 0 normally; switch apps when it matters (fails R1) | 0b + 7 |
+| F | **Gmail address, domain replies** | Gmail app as @gmail.com with Reply-To domain | same | 0 (fails R1 & R2) | 0 |
+| G | **Defer domain replies to the desk** | Star or label "reply-as-domain" on the phone | Batch replies in Thunderbird | Delay; batching (fails R10) | 7 |
+| H | **Separate home client over Gmail** | FairEmail for all home mail; Gmail app for work | Thunderbird for home; Gmail web for work | **0** (bends R5 on Android & web) | 7 |
 
 Notes:
 
-- **D + Option 5 needs no server at all.** If E2 passes, Option 4 covers Android natively and
-  a serverless MV3 extension (Option 5a) — or SendAs Bridge (Option 5b) — covers desktop web
-  directly over HTTPS APIs with zero backend infrastructure.
-- **E and F** are where you land if you build nothing. E keeps sender-matched systems working
-  at the cost of an occasional app switch. F is the simplest, with the downsides in Option 0.
-- **Any workflow can be phased:**
-  - **Now → January:** today's Send-as, frozen.
-  - **January → whenever 5a/B ships:** D (with Thunderbird or SendAs Bridge on web) or E.
-  - **Then:** D + 5a (if E2 passed) or B (if E2 failed).
+- **A and D need no backend server at all.** Option 5a (serverless MV3 extension) satisfies
+  every Must on desktop web with zero cloud infrastructure; on Android you choose between
+  **A** (FairEmail: 0 taps + instant push + real Sent, bends R5) and **D** (Option 4 inside
+  Gmail app: bends R10 or R7 push latency, pending E2).
+- **C (Fastmail)** is the cleanest zero-code option if you want 0 extra taps everywhere plus a
+  better WYSIWYG composer and are willing to bend R5 (separate home app/tab from work Gmail).
 - **There is no "nothing changes" workflow.** Keeping today's exact Gmail UX requires Google
   Workspace (Option 1): a separate seat (1a/1b) splits your Google accounts (R1/R6), while
   converting your existing account in place (1c) loses Family Link and consumer Google
@@ -538,24 +551,24 @@ Notes:
 
 ## 5. Comparison
 
-✓ good · ~ partial · ✗ poor
+✓ meets · ~ partial · ✗ fails
 
-| Option | Android UX | Web UX | One UI with work (R5) | One identity, no split (R1/R6) | Family Link & consumer features (R8) / Gmail features | Inbound untouched | Build effort | Running cost | Fragility / blockers |
+| Option | One identity, no split (R1/R6) | Fast, reliable delivery & reputation (R7) | Consumer phone account (R8) | Threading & Sent (R9) | Zero extra taps (R10) | One UI with work (R5) | Build effort | Running cost | Verdict / blockers |
 |---|---|---|---|---|---|---|---|---|---|
-| 0 @gmail.com | ✓ | ✓ | ✓ | ✗ (splits public identity) | ✓ | ✓ | none | $0 | none (violates R1 & R2) |
-| 0b Hybrid | ~ | ~ | ~ | ✗ (exposes @gmail.com) | ✓ | ✓ | none | $0 | low (violates R1) |
-| 1a Workspace identity | ✓ | ✓ | ✓ | ✗ | ✓ | ✓ | none | ~$84/yr | **rejected: splits Google accounts (R1/R6)** |
-| 1b Separate Workspace account | ✓ | ✓ | ✓ | ✗ | ~ | ✓ | migration | ~$84/yr | **rejected: splits Google accounts (R1/R6)** |
-| 1c Convert account to Workspace | ✓ | ✓ | ✓ | ✓ | ✗ (loses Family Link, Google One, YT Premium, Fitbit, backup) | ✓ | conversion | ~$84–168/yr | **rejected: fails R8 ([WORKSPACE.md](WORKSPACE.md))** |
-| 2 mmail Outbox | ~ (+1–2 taps) | ✓ (with ext) | ✓ | ✓ | ✓ | ✓ | medium | ~$0 | medium (our service, API quirks) |
-| 3 Relay (bought or built) | ✓ replies only | ✓ replies only | ✓ | ~ (leaks @gmail.com on new mail) | ✓ | ✗ | none / high ([RELAY.md](RELAY.md)) | $0–120/yr | **rejected for the plan: rewriter on the inbound path (R7); replies only** |
-| 4 Gmail app IMAP identity | ~ (+2 taps) | ✗ | ~ | ✓ | ✓ consumer / ~ Gmail | ✓ | none | $0 | **unknown until E2** (adds IMAP entry in Gmail app) |
-| 5a Serverless MV3 extension (build) | ✗ | ✓ | ~ (web ✓) | ✓ | ✓ | ✓ | low (~1–2 weekends) | $0 | medium (InboxSDK / Gmail UI; no server) |
-| 5b Direct-API extension (SendAs Bridge) | ✗ | ✓ | ~ (web ✓) | ✓ | ✓ consumer / ~ Sent (Bcc only) | ✓ | none | $0–19 once | medium (DOM scraping; closed-source store trust) |
-| 7 FairEmail + Thunderbird | ~ (2nd app) | ~ (desktop) | ✗ | ✓ | ✓ consumer / ✗ Gmail UI | ✓ | none | $0–small | low |
-| 8 Own client | ~ | ~ | ✗ | ✓ | ✓ consumer / ✗ Gmail UI | ✓ | very high | ~$0 | high |
-| 9 Domain IMAP in Gmail app | ✓ | ✗ | ~ (Android ✓, web ✗) | ✓ (with @gmail.com fwd) | ✓ consumer / ✗ Gmail mail features | ~ | none | $36/yr | low (adds IMAP entry in Gmail app) |
-| 10 Fastmail / self-host | ~ | ✓ | ✗ (or Android ~ via IMAP) | ✓ (with loop-free @gmail.com fwd) | ✓ consumer / ✗ Gmail mail (~ with shadow archive) | — | migration | $60+/yr | low / high ([MIGRATE.md](MIGRATE.md)) |
+| 0 @gmail.com | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ | none | $0 | **fails R1 & R2** (fallback only) |
+| 0b Hybrid | ✗ | ✓ | ✓ | ✓ | ~ | ~ | none | $0 | **fails R1** (exposes @gmail.com) |
+| 1a / 1b Separate Workspace | ✗ | ✓ | ✓ / ~ | ✓ | ✓ | ✓ | none / migration | ~$84/yr | **rejected: splits Google accounts (R1/R6)** |
+| 1c Convert to Workspace | ✓ | ✓ | ✗ | ✓ | ✓ | ✓ | conversion | ~$84–168/yr | **rejected: loses Family Link & consumer services (R8)** |
+| 2 mmail Outbox | ✓ | ✓ | ✓ | ✓ (pending E3b) | ✗ (Android +1–2 taps + Bcc) | ✓ | medium | ~$0 | **fails R10 on Android**; fallback if R5 beats R10 and E2 fails |
+| 3 Relay (bought or built) | ~ (leaks on new mail) | ✗ (breaks inbound DKIM/spam; relay hop) | ✓ | ✓ | ✗ (new recipients) | ✓ | none / high ([RELAY.md](RELAY.md)) | $0–120/yr | **rejected: hurts R7, fails R10 on new mail, violates S1** |
+| 4 Gmail app IMAP identity | ✓ | ~ (instant push in send-only; 15-min poll in primary view) | ✓ | ? (verify in E2) | ~ (0 in primary view; +2 taps in send-only) | ~ (Android ✓) | none | $0 | **test E2 first** — bends R10 or R7 push; adds IMAP entry in Gmail app |
+| 5a Serverless MV3 extension | ✓ | ✓ (smtp2go / Forward Email API) | ✓ | ✓ (pending E3b) | ✓ | ~ (web ✓) | low (~1–2 weekends) | $0 | **meets every Must on desktop web** (no backend server) |
+| 5b SendAs Bridge / CustomFrom | ✓ | ✓ | ✓ | ✗ (Bcc-only, no `SENT`) | ✓ | ~ (web ✓) | none | $0–19 once | **fails R9**; closed-source store trust (SendAs Bridge Edge-only as of Dec 2026) |
+| 7 FairEmail + Thunderbird | ✓ | ✓ (IDLE push + smtp2go/FE) | ✓ | ✓ | ✓ | ✗ | none | $0–small | **meets every Must except R5**; pair FairEmail w/ 5a to keep R5 on web |
+| 8 Own client | ✓ | ✓ | ✓ | ✓ | ✓ | ✗ | very high | ~$0 | **not recommended** (multi-month rebuild, still fails R5) |
+| 9 Forward Email IMAP in Gmail app | ✓ (with @gmail.com fwd) | ~ (15-min IMAP poll on Android) | ✓ | ✓ (in provider) | ✓ (Android) / ✗ (web) | ~ (Android ✓, web ✗) | none | $36/yr | loses Gmail spam/Gemini & instant push |
+| 10 Fastmail | ✓ (with loop-free fwd) | ✓ (native push & strong rep; verify spam) | ✓ | ✓ (in Fastmail) | ✓ | ✗ | migration | ~$60/yr | **meets every Must except R5**; better WYSIWYG composer, zero code ([MIGRATE.md](MIGRATE.md)) |
+| 10 Self-host | ✓ | ✗ (IP blocklists/reputation, availability) | ✓ | ✓ | ✓ | ✗ | high + on-call | VPS + relay | **rejected: fails R7** |
 
 ## 6. Recommendation and decision tree
 
@@ -565,50 +578,47 @@ Notes:
    server/port/user, and the Reply-To. Don't rotate the smtp2go or Forward Email passwords
    before January.
 2. **E0 — inventory** (§7). Find out how much mail actually goes out as the domain, to whom,
-   and which recipients are sender-matched systems. This decides how much Option 0's
-   downsides really bite.
-3. **E2 — Gmail app IMAP identity test.** 15 minutes. If it passes, it's the interim
-   Android path, with no code.
-4. **E3 — Gmail API spikes.** One or two evenings, to de-risk Option 2 or Option 5a before
-   building either.
+   and which recipients are sender-matched systems.
+3. **E2 — Gmail app IMAP identity test.** 15 minutes. Tests both sending-only mode (+2 taps)
+   and primary-view mode (0 taps, polling latency), and checks whether Sent copies satisfy R9.
+4. **E3 — Gmail API spikes.** One or two evenings, to verify `SENT` filing (R9) for Option 5a
+   (or Option 2) before building.
 
-**Then:**
+**Then — pick which single Android constraint you're willing to bend:**
 
 ```
-Keep one consumer Google account on your phone (supports Family Link & consumer services, R8;
+Keep one consumer Google account on your phone (Family Link & consumer services, R8;
 no Workspace tenant for example.net).
 
-Do you need Gmail as your mail store/UI (Gemini in Gmail, Gmail spam, one web UI w/ work)?
-├─ no  → Option 10 (Fastmail, ~$60/yr) or Option 9 (Forward Email IMAP, $36/yr),
-│        forwarding @gmail.com into the new mailbox (use filter-based forwarding excluding
-│        shadow-archive plus-addresses if enabling MIGRATE.md §4's Gmail shadow archive).
-└─ yes → E2 passes (Gmail app sends via an "Other" IMAP account) and an extra IMAP entry in
-         the Gmail app is acceptable?
-         ├─ yes → Android: Option 4, native inside the Gmail app (workflow D).
-         │        Web (zero backend server): Option 5a serverless MV3 extension (lossless
-         │        MIME via drafts.get(raw), real SENT filing, zero third-party trust;
-         │        DESIGN.md §3 & §4.9) — or Option 5b SendAs Bridge if zero-code beats
-         │        Bcc-only Sent copies and third-party trust.
-         │        Until that ships: Thunderbird or Forward Email webmail.
-         └─ no  → Android: full mmail Outbox with notifications (workflow B) — keeps a single
-                  account in the Gmail app too.
-                  Web: the same backend plus the extension.
-                  Until it ships: FairEmail (Android) + Thunderbird (desktop).
+Which constraint are you willing to bend on Android?
+├─ Bend R5 (separate app for home mail on Android; keeps R7 push, R9 Sent, R10 zero taps):
+│  ├─ Keep Gmail as store & web UI → Workflow A: FairEmail on Android (IDLE push, 0 taps,
+│  │                                 real [Gmail]/Sent Mail) + Gmail web w/ Option 5a
+│  │                                 serverless MV3 extension on desktop (no server).
+│  └─ Also want a better composer  → Workflow C: Fastmail (~$60/yr) on Android & web
+│     and zero custom code           (optional loop-free Gmail shadow archive, MIGRATE.md §4).
+└─ Keep R5 (Gmail app on Android):
+   └─ Run E2 (Option 4 IMAP identity in Gmail app):
+      ├─ E2 passes R9 (Sent copies work) and you accept either +2 taps (bends R10)
+      │  or 15-min IMAP polling (bends R7 fast push)?
+      │  → Workflow D: Option 4 on Android + Option 5a serverless MV3 extension on web
+      │    (no backend server; Thunderbird or webmail until 5a ships).
+      └─ E2 fails, or neither Option 4 mode is acceptable?
+         → Workflow B: full mmail Outbox (Option 2) if R5 still beats R10 (+1–2 taps + Bcc),
+           otherwise switch to Workflow A (FairEmail + 5a) or Workflow C (Fastmail).
 ```
 
 **Why this order.**
 
-- All Workspace variants are ruled out (1a/1b split Google accounts, violating R1/R6; 1c drops
-  Family Link and consumer Google services, violating R8), and relays (Option 3) are ruled
-  out by R7.
-- Both off-Gmail providers (Options 9–10) and consumer-Gmail outbound workarounds (Options 2,
-  4, 5, 7) satisfy R1, R6 and R8. The main trade-off is zero-code native custom-domain mail off
-  Gmail vs keeping Gmail's mail features (Gemini, spam filtering, one web UI with work).
-- If you stay on consumer Gmail, **run E2 first**. If Option 4 works on Android, you avoid
-  building and operating any cloud backend at all: desktop web can run purely in a browser
-  extension (Option 5a or 5b). If E2 fails, the Outbox (Option 2) keeps a single account in
-  the Gmail app and covers both Android and web. Neither touches inbound mail; if either
-  fails, the draft stays in Gmail and Gmail's own Send still works.
+- All Workspace variants are ruled out (1a/1b fail R1/R6; 1c fails R8), relays (Option 3) and
+  self-hosting fail R7, and Bcc-only web extensions (Option 5b) fail R9.
+- On **desktop web**, Option 5a (serverless MV3 extension) meets every Must with zero cloud
+  backend.
+- On **Android**, no option satisfies R5, R7, R8, R9 and R10 simultaneously. Running **E2**
+  first (15 min) tells you whether Option 4 is even viable inside the Gmail app; if its +2
+  taps or 15-min polling (or Sent handling) aren't acceptable, **FairEmail + Option 5a**
+  (staying on Gmail) and **Fastmail** (moving off Gmail) are the two paths that satisfy every
+  Must except R5.
 
 ## 7. Experiments to run before January 2027
 
@@ -616,9 +626,9 @@ Do you need Gmail as your mail store/UI (Gemini in Gmail, Gmail spam, one web UI
 |---|---|---|---|
 | **E0** | Inventory of domain sending | Google Takeout → Mail → only the *Sent* label (mbox), then a local script (no OAuth needed). Alternatively Gmail search `in:sent from:(*@example.net)`. Count messages and recipients per domain over 1/3/10 years; flag helpdesk domains (zendesk.com, freshdesk.com, helpscoutapp.com, service-now.com, atlassian.net…), list traffic (List-Id on received mail) and ingest addresses. | A CSV of "who knows me only as @example.net" and "who checks my sender address". |
 | ~~E1~~ | ~~Consumer → Workspace Send-as~~ | Dropped: separate Workspace seats (1a/1b) split Google accounts (R1/R6). Don't verify the domain in a second Workspace tenant even for a trial. | — |
-| **E2** | Gmail app IMAP identity | On Android, set up as in Option 4. Reply to a thread in the Google account, switch From, Send. | The app accepts `imap.gmail.com`. The reply is delivered from `me@example.net` with DKIM pass. The sent copy shows in the *same Gmail thread* and in Gmail's Sent. Record exactly where it lands: the real Sent, another label (fixable by the Sent fixer), or nowhere (Option 4 then has no Sent copy). |
-| **E3** | Gmail API behaviours (for Option 2) | With a throwaway OAuth client: (a) `drafts.get format=raw` on a reply drafted in the Android app — does it carry In-Reply-To/References? (b) the Sent filing strategies S1–S5 in DESIGN.md §4.7 (`mmail doctor`): which ones give `SENT`, thread, and show as "me"? Run now and again after the January cutover. (c) the unfiltered `watch` used in production (DESIGN.md §4.2, history filtered locally): latency after leaving compose on Android, and how quickly a sent message and a deleted draft appear in history; how often web autosave fires. (d) Does smtp2go keep our Message-ID? (e) Does `messages.send` rewrite a non-alias From? (f) Gmail's Undo Send, on Android and on web: tap Send on a test draft. Does the draft leave `drafts.list` at the tap or when the window closes? When does the `SENT` message appear, and does the watch fire inside the window? After Undo, does the draft come back with the same draft ID and message ID? | (a)–(d) and (f) behave as DESIGN.md assumes (A9 and A10 for (f)); any deviation is noted there. |
-| ~~E4~~ | ~~Reverse-alias trial~~ | Dropped: Option 3 is rejected (R7). | — |
+| **E2** | Gmail app IMAP identity | On Android, set up as in Option 4. Test both (a) replying in the Google account and switching From (+2 taps) and (b) replying inside the IMAP account (0 taps; note minimum poll interval). | The app accepts `imap.gmail.com`. The reply is delivered from `me@example.net` with DKIM pass. **R9 check:** the sent copy shows in the *same Gmail thread* and in Gmail's Sent. Record exactly where it lands: real Sent, another label (fixable by the Sent fixer), or nowhere (fails R9). |
+| **E3** | Gmail API behaviours (for Option 5a / Option 2) | With a throwaway OAuth client: (a) `drafts.get format=raw` on a reply drafted in Gmail — does it carry In-Reply-To/References? (b) the Sent filing strategies S1–S5 in DESIGN.md §4.7 (`mmail doctor`): which ones give `SENT`, thread, and show as "me" (R9)? Run now and again after the January cutover. (c) for Option 2 only, the unfiltered `watch` (DESIGN.md §4.2): latency after leaving compose on Android, and how quickly a sent message and a deleted draft appear in history; how often web autosave fires. (d) Does smtp2go keep our Message-ID? (e) Does `messages.send` rewrite a non-alias From? (f) Gmail's Undo Send, on Android and on web: tap Send on a test draft. Does the draft leave `drafts.list` at the tap or when the window closes? When does the `SENT` message appear, and does the watch fire inside the window? After Undo, does the draft come back with the same draft ID and message ID? | (a)–(d) and (f) behave as DESIGN.md assumes (A9 and A10 for (f)); any deviation is noted there. |
+| ~~E4~~ | ~~Reverse-alias trial~~ | Dropped: Option 3 hurts R7 (breaks inbound DKIM/spam, adds relay hop), fails R10 on new recipients, and violates S1. | — |
 
 ## 8. Open questions
 

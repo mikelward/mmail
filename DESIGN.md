@@ -27,7 +27,7 @@ Goals:
   - never send twice;
   - never lose a draft;
   - never sit on the inbound path. If mmail is down, mail still arrives and Gmail's own Send
-    still works (OPTIONS.md R7).
+    still works (OPTIONS.md R7/S1).
 - **G6** Cost ≈ $0/month and need no routine babysitting.
 
 Non-goals:
@@ -102,7 +102,7 @@ and mmail offers it again like any other draft.
   at about 5 seconds, whatever the web setting says (reported).
   - mmail can't press Undo for you. There's no API for it, and cancelling the pending send
     by changing the draft through the API would mean working against Gmail's internals
-    (R7).
+    (OPTIONS.md S1).
   - A heads-up saying "tap Undo in Gmail" works only if it arrives inside the window. That
     needs the API to show the pending send at the tap (A9). Even then, the chain from
     Gmail's push through Pub/Sub, Cloud Run and Web Push often takes longer than 5
@@ -279,7 +279,7 @@ Arming signals, explicit and per platform:
   as armed. It's off by default.
 - **Rejected: Gmail's Schedule send.** It's on web, Android and iOS, and cancelling a
   scheduled email turns it back into a draft (doc), so scheduling could mean "finished".
-  But it fails the wrong way (R7). If mmail is down, Gmail sends it from `me@gmail.com` at
+  But it fails the wrong way (OPTIONS.md R7/S1). If mmail is down, Gmail sends it from `me@gmail.com` at
   the scheduled time. If mmail sends it but can't cancel the scheduled copy, Gmail sends it
   a second time. The API also doesn't document whether scheduled messages are visible to
   it at all.
@@ -611,7 +611,7 @@ corrects where your copy of it is filed.
    **move the original to Trash**, which is recoverable for 30 days. It never hard-deletes.
 4. **Log** each fix and label the new copy `mmail/fixed`.
 
-Safeguards (OPTIONS.md R7):
+Safeguards (OPTIONS.md S1):
 
 - opt-in, with a dry-run mode that only reports what it would do;
 - matches only that narrow pattern;
@@ -685,7 +685,7 @@ Limits:
   `event.cancel()` and dispatch through our provider instead; if `me@gmail.com` is selected
   on a domain thread, cancel and show the choice dialog (§2.3) (doc for `presending`/`cancel`).
   On failure, leave the compose box open with the draft intact and never silently fall back to
-  `me@gmail.com` (OPTIONS.md R7).
+  `me@gmail.com` (OPTIONS.md S1).
 - **Server-backed dispatch (with full Option 2 or Cloud Run web-only mode):**
   1. make sure the draft is saved (wait for InboxSDK's saved state, then `getDraftID()`);
   2. fetch a confirmation token for the saved draft version **and the identity chosen in
@@ -1280,7 +1280,7 @@ or addresses.
 An earlier draft had an optional relay here. It rewrote inbound mail so that Gmail's normal
 Reply would route through a relay address that sends as the domain. It's rejected because it
 puts a rewriter on the inbound critical path, where any fault means mail that silently never
-arrives (OPTIONS.md R7, Option 3). It also only helps replies, not typed recipients. A
+arrives (OPTIONS.md R7/S1, Option 3). It also only helps replies, not typed recipients. A
 self-hosted version built to fail open is explored separately in [RELAY.md](RELAY.md).
 
 ## 11. Inventory tool (E0)
