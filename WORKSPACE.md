@@ -4,9 +4,9 @@ Status: draft, 2026-10-15. Companion to [OPTIONS.md](OPTIONS.md) (Option 1).
 
 Workspace is the one Google-supported way to keep sending as `me@example.net` from Gmail
 after January 2027: Workspace "Send as" is explicitly unaffected. OPTIONS.md rejects
-a Workspace seat *alongside* `me@gmail.com`, because it splits your Google identity (R6). This
-doc looks at the bigger moves that avoid the split by making a Workspace account your *one*
-Google identity, and at what that costs in consumer features.
+a Workspace seat *alongside* `me@gmail.com`, because it splits your Google accounts (R1/R6).
+This doc looks at the bigger moves that avoid the split by making a Workspace account your
+*one* Google identity, and at what that costs in consumer features.
 
 Tags: **(doc)** Google documentation; **(doc, snippet)** Google documentation seen only via
 search, because Workspace admin help pages were unreachable from the research sandbox;
@@ -172,14 +172,15 @@ features.
 
 ## 9. Verdict
 
-- **1a** and **1d** split your identity (R6).
+- **1a** and **1d** split your Google accounts (R1/R6).
 - **1b** can't take family, purchases or Google One with it, so it ends up as 1d.
-- **1c** keeps one identity but turns off family, Fit and Nest on your main account, likely
-  costs Google One and AI Pro, and is possibly irreversible.
+- **1c** keeps one identity (R1/R6) but turns off Family Link, family groups, Fit and Nest on
+  your main account, likely costs Google One and AI Pro, and is possibly irreversible —
+  failing R8.
 - **All variants** add the unpaid-subscription and domain-loss risks to the account that
   holds your whole Google life.
 
-If you manage a family group or supervise a child's account, as your question implies,
-Workspace can't be your only account, because Workspace accounts can do neither. Workspace
-stays rejected. The remaining plan is unchanged: Option 4 and/or the mmail Outbox
-(OPTIONS.md).
+Because a single consumer Google account on your phone with Family Link and consumer services
+is a hard requirement (R8), Workspace stays rejected. The viable paths are moving mail off
+Gmail while keeping that consumer Google account (Options 9–10, [MIGRATE.md](MIGRATE.md)) or
+keeping Gmail as the store with Option 4 and/or the mmail Outbox ([OPTIONS.md](OPTIONS.md)).

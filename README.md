@@ -1,15 +1,15 @@
 # mmail
 
-Keep consumer Gmail as the mail store and the Gmail apps as the UI, but send custom-domain
-mail through an external provider after Gmail ends third-party "Send as" in January 2027.
+Keep one public custom-domain identity without splitting `@gmail.com` and custom-domain
+traffic across separate Google accounts after Gmail ends third-party "Send as" in January 2027.
 
-- [OPTIONS.md](OPTIONS.md): what's changing, every option considered (including just sending
-  from @gmail.com, the rejected Workspace and relay approaches, the Gmail app's IMAP
-  accounts, other clients and migrating), alternative workflows, a comparison, and the
-  experiments to run first.
-- [DESIGN.md](DESIGN.md): the design for building our own "mmail Outbox" (compose in Gmail,
-  dispatch via smtp2go/Forward Email), its web-only mode, Sent-copy handling, and an
-  inventory tool.
+- [OPTIONS.md](OPTIONS.md): what's changing, requirements, every option considered (Workspace
+  variants including in-place conversion, mmail Outbox, the Gmail app's IMAP accounts, other
+  clients, migrating off Gmail, and the rejected relay/fallback approaches), alternative
+  workflows, a comparison, and the experiments to run first.
+- [DESIGN.md](DESIGN.md): the design for building our own "mmail Outbox" (if staying on
+  consumer Gmail: compose in Gmail, dispatch via smtp2go/Forward Email), its web-only mode,
+  Sent-copy handling, and an inventory tool.
 - [WORKSPACE.md](WORKSPACE.md): pros and cons of Google Workspace for personal use, including
   converting the @gmail.com account. Family groups, Google One and other consumer services
   don't work on Workspace accounts.
