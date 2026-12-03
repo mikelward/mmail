@@ -38,11 +38,11 @@ search snippets.
 | **Google Calendar integration** | ✓ native invites; auto-added events | ~ two-way sync of Google calendars; Google-organiser invites must be answered in Google; no auto-added events (doc) | ✗ read-only subscription or one-time import; no CalDAV (doc) | ~ the Outlook app can show a Google account; otherwise separate (untested) | ✗ Apple Calendar |
 | **Gemini** | ✓ in Gmail, the Gemini app, Deep Research | ✗ no AI. Has an official MCP server for Claude/ChatGPT; Gemini's custom MCP connector (US only) might reach it (untested) | ✗ | ✗ Copilot instead | ✗ Apple Intelligence instead |
 | **Spam filtering** | ✓ best in class | ~ score-based plus global Bayes, then personal Bayes after ~200 spam/200 ham trained. Reports vary from "on par, fewer false positives" to "more missed spam" | ~ mixed reports | ✗ your experience; ongoing complaints in 2026 | ~ (untested) |
-| **Android** | ✓ | ~ a web-wrapper app with native push; or use the Gmail app over IMAP | ✓ own app; no IMAP, so it can't go in the Gmail app | ✓ | ✗ no app; IMAP in the Gmail app, or the web |
-| **Web** | ✓ | ✓ fast | ✓ | ✓ | ~ icloud.com |
+| **Android** | ✓ | ~ a web-wrapper app with native FCM push, Labels mode and customizable swipe-to-archive; or use the Gmail app over IMAP (15-min polling, loses instant push) | ✓ own app; no IMAP, so it can't go in the Gmail app | ✓ | ✗ no app; IMAP in the Gmail app, or the web |
+| **Web** | ✓ | ✓ fast; optional Labels mode and mostly matching Gmail shortcuts (`j`/`k`, `c`, `r`, `a`, `u`, `y`, `/`; `h` instead of `e`) | ✓ | ✓ | ~ icloud.com |
 | **Speed and reliability** | ✓ | ✓ fast. Outages: a 19 h partial in 2023; a few 2–7 h incidents in 2024–26 (reported) | ~ slower; encryption overhead | ✓ | ~ |
 | **Search** | ✓ | ✓ server-side, fast, operators, searches inside attachments | ✗ body search is opt-in with a local index per device; Android likely metadata-only (untested) | ~ | ~ |
-| **One interface with work Gmail** | ✓ | Android ✓ via the Gmail app (without Gmail features); **web ✗** | ✗ | ✗ | Android ~ (IMAP); web ✗ |
+| **Similarity to work Gmail (R5)** | ✓ | ~ closest non-Gmail match (Labels mode, threading, swipe-to-archive, Gmail-like shortcuts); separate app/tab | ✗ | ✗ | ✗ |
 | **Custom-domain sending** | ✗ after January 2027 | ✓ wildcard, any address | ✓ (paid) | ✗ no new domains since Nov 2023 | ✓ |
 | **Price** | free / Google One | ~$60/yr | ~$48–60/yr | ~$100/yr | from ~$12/yr |
 
@@ -64,12 +64,14 @@ seeing mail that lives elsewhere.
 | Invitations from non-Google organisers | arrive as email at the new provider. Google-organiser invites to your alternate email still land in Google Calendar directly (doc) | You'd RSVP in Fastmail, or forward to Gmail |
 | **Spam filtering** | Gmail's classifier at Gmail's scale | ✗ replaced by the provider's |
 | Categories/tabs, Important, nudges, Smart Compose/Reply, Drive-link attachments, Meet links, Calendar/Keep/Tasks side panel | Gmail UI features | ✗ |
-| One web interface for home and work | Gmail web can't add third-party accounts (doc) | ✗ two tabs or apps on desktop |
+| Exact work-Gmail chrome on web and Android | Gmail web can't add third-party accounts (doc); Gmail Android IMAP loses instant push | ✗ separate app/tab, though Fastmail's Labels mode, swipes and shortcuts stay close |
 | One place for history | Old mail is either imported into the provider or left in Gmail | The hybrid keeps a full copy in Gmail |
 
-**Android can still be one app.** The Gmail app can add Fastmail (or any IMAP provider) as
-an "Other" account, up to 5 (doc). But with Gmailify gone, that account gets none of Gmail's
-spam filtering, categories or smart features; it's a plain IMAP client inside Gmail's UI.
+**Android push caveat.** The Gmail app can add Fastmail (or any IMAP provider) as an "Other"
+account, up to 5 (doc), but with Gmailify gone it gets none of Gmail's spam filtering,
+categories or smart features — and the Gmail app polls third-party IMAP every 5–15 minutes
+instead of pushing (failing R7 for 2FA codes). Use the Fastmail Android app for instant FCM
+push.
 
 ## 3. What you gain
 
