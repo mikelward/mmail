@@ -3,7 +3,8 @@
 Status: exploratory, 2026-10-15. **Not the plan.** The plan is Option 4 and/or the mmail
 Outbox ([OPTIONS.md](OPTIONS.md), [DESIGN.md](DESIGN.md)). This writes up the "run our own
 MX and rewriter" idea properly: a possible side project, and the only way to get zero-tap
-replies. Read it against OPTIONS.md **R7**: nothing invasive on a critical path.
+replies. Read it against OPTIONS.md **R7** (fast, reliable delivery and deliverability) and
+**S1** (nothing invasive on a critical path).
 
 ## 1. What it would and wouldn't solve
 
@@ -59,7 +60,7 @@ What each topology trades:
            (MX for r.example.net)        (if down: Gmail queues and retries for days)
 ```
 
-### Rules that keep it inside R7
+### Rules that keep it inside R7 and S1
 
 These are the point of the design.
 
@@ -227,8 +228,9 @@ just inherits whatever the IP had.
 ## 8. Where this leaves the decision
 
 - It **can't replace** Option 4 or the Outbox, because it does nothing for typed recipients.
-- Built as B, with fail-open backup MX, reject-or-deliver and canaries, it can plausibly meet
-  R7. But "plausibly" means a month of burn-in on a secondary address before the primary
-  domain depends on it.
+- Built as B, with fail-open backup MX, reject-or-deliver and canaries, it can plausibly
+  meet R7's availability bar (though rewriting inbound `From:` still weakens DKIM/spam
+  checks and bends S1). "Plausibly" means a month of burn-in on a secondary address before
+  the primary domain depends on it.
 - It's a good project if the goal includes *running mail* for fun. For saving one or two
   taps on replies alone, it's a lot of machinery.
