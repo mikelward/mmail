@@ -123,9 +123,11 @@ Must:
   Workspace tenant or Cloud Identity tenant may claim `example.net` alongside
   `me@gmail.com`, or people share with two "you"s and the Google identity splits.
 - **R7** Fast, reliable, high-availability delivery (inbound and outbound). Mail must arrive
-  and send promptly with high availability, and nothing in the setup may risk deliverability
-  — no spam-filter blocks, sender-reputation damage, shared/residential IP blocklists, broken
-  SPF/DKIM/DMARC, or fragile relays that drop or delay mail.
+  and send promptly — including **near-instant push notifications on Android (seconds for 2FA
+  and login codes, not 15-minute IMAP polling)** — with high availability, and nothing in the
+  setup may risk deliverability (no spam-filter blocks, sender-reputation damage,
+  shared/residential IP blocklists, broken SPF/DKIM/DMARC, or fragile relays that drop or
+  delay mail).
 - **R8** A single personal Google account on the phone, and it must support Family Link and
   consumer Google services (Family groups, Google One/AI Pro, YouTube Premium, Play, Fitbit,
   Android backup). Together with R1/R6, this rules out Google Workspace even via in-place
@@ -343,14 +345,17 @@ Use the Gmail app's still-supported third-party account feature.
 2. Incoming: `imap.gmail.com` with `me@gmail.com` and an app password. This logs back in to
    your own Gmail.
 3. Outgoing: `mail.smtp2go.com:587` (or Forward Email SMTP).
-4. Choose how you use it:
-   - **Sending-only mode (sync = Never, notifications = Off):** reply inside the Google
-     account, switch *From* to `me@example.net`, then Send. Keeps instant push (R7) and
-     Gmail tabs/Gemini, but adds **+2 extra taps** on every reply (fails **R10**).
+4. Choose how you use it (note: the Gmail Android app does **not** support IMAP IDLE push for
+   third-party IMAP accounts; it polls at a fixed interval, reported):
+   - **Sending-only mode (sync = Never, notifications = Off):** you still receive all inbound
+     mail — including 2FA codes — via your native Google account in the Gmail app (instant
+     FCM push, **satisfies R7**) with Gmail tabs and Gemini, and switch *From* to
+     `me@example.net` when replying (**+2 extra taps**, fails **R10**).
    - **Primary-view mode (sync = On):** read and reply inside the IMAP account itself.
      Defaults to `From: me@example.net` (**0 extra taps, satisfies R10**) and keeps
-     server-side Gmail spam filtering, **but** Gmail Android polls IMAP on a timer (15-min
-     minimum, no instant push — hurts **R7** fast delivery) and loses Gmail tabs and Gemini.
+     server-side Gmail spam filtering, **but** polling delays new mail by 5–15 minutes
+     (**fails R7** for 2FA codes unless you still keep notifications on in the native Google
+     account) and loses Gmail tabs and Gemini.
 
 **Pros:** no code and no server; stays inside the Gmail Android app (R5).
 
@@ -434,12 +439,14 @@ dispatch.
 
 ### Option 7 — Third-party client over the Gmail store
 
-- **Android:** **FairEmail** supports Gmail OAuth with per-identity SMTP and IMAP IDLE push
-  (fast delivery, R7). It picks the identity that matches on reply with **zero extra taps
-  (R10)**, files sent copies into `[Gmail]/Sent Mail` (satisfying **R9**), threads by
-  headers, shows labels as folders, and is actively maintained (doc). Thunderbird for Android
-  has no per-identity SMTP; the workaround is a second account. Aqua Mail has per-identity
-  SMTP (doc).
+- **Android:** **FairEmail** supports Gmail OAuth with per-identity SMTP and **IMAP IDLE
+  push** via an Android foreground service (disable battery optimization for FairEmail so
+  2FA codes arrive in seconds, satisfying **R7**; minor battery/reconnect overhead compared
+  with FCM push). It picks the identity that matches on reply with **zero extra taps (R10)**,
+  files sent copies into `[Gmail]/Sent Mail` (satisfying **R9**), threads by headers, shows
+  labels as folders, and is actively maintained (doc). Thunderbird for Android has no
+  per-identity SMTP; the workaround is a second account. Aqua Mail has per-identity SMTP
+  (doc).
 - **Desktop:** **Thunderbird/Betterbird** have per-identity SMTP and per-identity Sent folder
   (doc). eM Client can't.
 - **Web:** self-hosted **Roundcube** with the `identity_smtp` plugin.
