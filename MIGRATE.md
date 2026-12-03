@@ -45,7 +45,7 @@ search snippets.
 | **Gemini** | ✓ in Gmail, the Gemini app, Deep Research | ✗ no AI. Has an official MCP server for Claude/ChatGPT; Gemini's custom MCP connector (US only) might reach it (untested) | ✗ | ✗ Copilot instead | ✗ Apple Intelligence instead |
 | **Spam filtering** | ✓ best in class | ~ score-based plus global Bayes, then personal Bayes after ~200 spam/200 ham trained. Reports vary from "on par, fewer false positives" to "more missed spam" | ~ mixed reports | ✗ your experience; ongoing complaints in 2026 | ~ (untested) |
 | **Android** | ✓ | ~ a web-wrapper app with native FCM push, Labels mode and customizable swipe-to-archive; or use the Gmail app over IMAP (15-min polling, loses instant push) | ✓ own app; no IMAP, so it can't go in the Gmail app | ✓ | ✗ no app; IMAP in the Gmail app, or the web |
-| **Web** | ✓ | ✓ fast; optional Labels mode and mostly matching Gmail shortcuts (`j`/`k`, `c`, `r`, `a`, `u`, `y`, `/`; `h` instead of `e`) | ✓ | ✓ | ~ icloud.com |
+| **Web** | ✓ | ✓ fast; optional Labels mode and close web shortcuts (`j`/`k`, `c`, `r`, `a`, `f`, `u`, `y`, `/`, `z` match Gmail; differences: `g` opens a folder/label picker so Inbox is `g` `i` `Enter` rather than instant `g i`, archive-everywhere is `h` instead of `e`, moving to Trash is `d` while `#` only permanently deletes from Trash/Spam, no native remapping) (doc) | ✓ | ✓ | ~ icloud.com |
 | **Speed and reliability** | ✓ | ✓ fast. Outages: a 19 h partial in 2023; a few 2–7 h incidents in 2024–26 (reported) | ~ slower; encryption overhead | ✓ | ~ |
 | **Search** | ✓ | ✓ server-side, fast, operators, searches inside attachments | ✗ body search is opt-in with a local index per device; Android likely metadata-only (untested) | ~ | ~ |
 | **Similarity to work Gmail (R5)** | ✓ | ~ closest non-Gmail match (Labels mode, threading, swipe-to-archive, Gmail-like shortcuts); separate app/tab | ✗ | ✗ | ✗ |
@@ -258,6 +258,7 @@ addresses"* (doc):
   - [pricing](https://www.fastmail.com/pricing/us/)
   - [spam filtering](https://www.fastmail.help/hc/en-us/articles/1500000278142)
   - [search](https://www.fastmail.help/hc/en-us/articles/360060591213)
+  - [keyboard shortcuts](https://www.fastmail.help/hc/en-us/articles/360058753534-Keyboard-shortcuts)
   - [Google Calendar sync](https://www.fastmail.help/hc/en-us/articles/360058752754),
     [calendar troubleshooting](https://www.fastmail.help/hc/en-us/articles/1500000279841)
   - [Gmail import](https://www.fastmail.help/hc/en-us/articles/360058752414)
