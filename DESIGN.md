@@ -1322,8 +1322,9 @@ still exists.
 | **M2** | 2026-12-12 | *If E2 failed:* Cloud Run + Pub/Sub + Firestore + Cloud Tasks; PWA with Web Push actions; identity resolver; undo; accidental-send heads-up; health alerts. Daily driver on Android. *If E2 passed:* web-only mode (§3) instead, plus the Sent fixer if E2 showed copies in the wrong label. |
 | **M3** | 2027-01-09 | Gmail web extension (button + guard). Until then, desktop uses Thunderbird, Forward Email webmail, or (full mode) notifications and the PWA. |
 
-Interim fallback for any slippage: FairEmail on Android and Thunderbird on desktop, both with a
-`me@example.net` identity on smtp2go (OPTIONS.md workflows D/E).
+Interim fallback for any slippage: Thunderbird for Android (single-account Gmail IMAP +
+smtp2go) and Thunderbird on desktop, both with a `me@example.net` identity on smtp2go
+(OPTIONS.md workflows A/E).
 
 ## 13. Assumptions to verify (E3)
 
